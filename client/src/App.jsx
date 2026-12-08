@@ -1,0 +1,277 @@
+import { useCallback, useEffect, useState } from "react";
+import { AlertCircle, CheckCircle2, Loader2, X } from "lucide-react";
+import {
+  applyMarkdown,
+  createPurchaseOrder,
+  fetchInventory,
+  loadSampleDataset,
+  submitPosCheckout,
+  uploadSalesCsv,
+} from "./api/inventoryApi";
+import Navbar from "./components/Navbar";
+import CsvUploadBanner from "./components/CsvUploadBanner";
+import KpiCards from "./components/KpiCards";
+import ForecastAndSimulator from "./components/ForecastAndSimulator";
+import InventoryTable from "./components/InventoryTable";
+import PurchaseOrderModal from "./components/PurchaseOrderModal";
+import RopMarkdownTab from "./components/RopMarkdownTab";
+import PosSimulatorTab from "./components/PosSimulatorTab";
+
+export default function App() {
+  const [activeTab, setActiveTab] = useState("dashboard");
+  const [loading, setLoading] = useState(true);
+  const [uploading, setUploading] = useState(false);
+  const [showUploadPanel, setShowUploadPanel] = useState(false);
+
+  const [summary, setSummary] = useState(null);
+  const [products, setProducts] = useState([]);
+  const [recentTransactions, setRecentTransactions] = useState([]);
+  const [purchaseOrders, setPurchaseOrders] = useState([]);
+  const [selectedProductId, setSelectedProductId] = useState(null);
+
+  const [poModalProduct, setPoModalProduct] = useState(null);
+  const [submittingPo, setSubmittingPo] = useState(false);
+  const [applyingMarkdownId, setApplyingMarkdownId] = useState(null);
+  const [checkingOut, setCheckingOut] = useState(false);
+  const [posAlerts, setPosAlerts] = useState([]);
+
+  const [toast, setToast] = useState(null);
+
+  const showToast = useCallback((type, message) => {
+    setToast({ type, message });
+    setTimeout(() => {
+      setToast((curr) => (curr?.message === message ? null : curr));
+    }, 5500);
+  }, []);
+
+  const syncInventoryState = useCallback((data) => {
+    setSummary(data.summary || null);
+    const list = data.products || [];
+    setProducts(list);
+    if (data.recentTransactions) {
+      setRecentTransactions(data.recentTransactions);
+    }
+    if (data.purchaseOrders) {
+      setPurchaseOrders(data.purchaseOrders);
+    }
+    setSelectedProductId((prev) => {
+      if (prev && list.some((p) => p.product_id === prev)) return prev;
+      return list[0]?.product_id || null;
+    });
+  }, []);
+
+  useEffect(() => {
+    let mounted = true;
+    (async () => {
+      try {
+        const data = await fetchInventory();
+        if (mounted) syncInventoryState(data);
+      } catch (err) {
+        if (mounted) {
+          showToast(
+            "error",
+            err?.response?.data?.error ||
+              "Could not connect to backend API (port 5000)."
+          );
+        }
+      } finally {
+        if (mounted) setLoading(false);
+      }
+    })();
+    return () => {
+      mounted = false;
+    };
+  }, [syncInventoryState, showToast]);
+
+  const handleUploadFile = async (file) => {
+    setUploading(true);
+    try {
+      const data = await uploadSalesCsv(file, 3);
+      syncInventoryState(data);
+      setShowUploadPanel(false);
+      setPosAlerts([]);
+      showToast("success", data.message || "Forecast generated successfully.");
+    } catch (err) {
+      showToast(
+        "error",
+        err?.response?.data?.error || "CSV upload and ML forecasting failed."
+      );
+    } finally {
+      setUploading(false);
+    }
+  };
+
+  const handleLoadSample = async () => {
+    setUploading(true);
+    try {
+      const data = await loadSampleDataset();
+      syncInventoryState(data);
+      setShowUploadPanel(false);
+      setPosAlerts([]);
+      showToast("success", data.message || "Sample dataset loaded & forecasted.");
+    } catch (err) {
+      showToast(
+        "error",
+        err?.response?.data?.error || "Failed to load sample dataset."
+      );
+    } finally {
+      setUploading(false);
+    }
+  };
+
+  const handleCreatePo = async (payload) => {
+    setSubmittingPo(true);
+    try {
+      const data = await createPurchaseOrder(payload);
+      syncInventoryState(data);
+      setPoModalProduct(null);
+      showToast("success", data.message);
+    } catch (err) {
+      showToast(
+        "error",
+        err?.response?.data?.error || "Failed to create Purchase Order."
+      );
+    } finally {
+      setSubmittingPo(false);
+    }
+  };
+
+  const handleApplyMarkdown = async (productId) => {
+    setApplyingMarkdownId(productId);
+    try {
+      const data = await applyMarkdown(productId);
+      syncInventoryState(data);
+      showToast("success", data.message);
+    } catch (err) {
+      showToast(
+        "error",
+        err?.response?.data?.error || "Failed to apply markdown."
+      );
+    } finally {
+      setApplyingMarkdownId(null);
+    }
+  };
+
+  const handlePosCheckout = async (items) => {
+    setCheckingOut(true);
+    try {
+      const data = await submitPosCheckout(items);
+      syncInventoryState(data);
+      setPosAlerts(data.alerts || []);
+      if (data.alerts?.length > 0) {
+        showToast("error", data.alerts[0].message);
+      } else {
+        showToast("success", "POS sale completed and MongoDB stock updated.");
+      }
+      return true;
+    } catch (err) {
+      showToast(
+        "error",
+        err?.response?.data?.error || "POS checkout failed."
+      );
+      return false;
+    } finally {
+      setCheckingOut(false);
+    }
+  };
+
+  const hasData = products.length > 0;
+
+  return (
+    <div className="min-h-screen bg-slate-50">
+      <Navbar
+        activeTab={activeTab}
+        setActiveTab={setActiveTab}
+        criticalCount={summary?.critical_count || 0}
+        onOpenUpload={() => setShowUploadPanel((v) => !v)}
+        onLoadSample={handleLoadSample}
+        loadingSample={uploading}
+      />
+
+      {/* Toast Notification */}
+      {toast && (
+        <div className="fixed bottom-5 right-5 z-50 max-w-md">
+          <div
+            className={`flex items-start gap-3 rounded-xl border px-4 py-3 shadow-lg ${
+              toast.type === "error"
+                ? "border-rose-200 bg-rose-50 text-rose-900"
+                : "border-emerald-200 bg-emerald-50 text-emerald-900"
+            }`}
+          >
+            {toast.type === "error" ? (
+              <AlertCircle className="mt-0.5 h-4 w-4 shrink-0 text-rose-600" />
+            ) : (
+              <CheckCircle2 className="mt-0.5 h-4 w-4 shrink-0 text-emerald-600" />
+            )}
+            <p className="text-xs font-medium">{toast.message}</p>
+            <button
+              type="button"
+              onClick={() => setToast(null)}
+              className="ml-2 text-slate-400 hover:text-slate-600"
+            >
+              <X className="h-3.5 w-3.5" />
+            </button>
+          </div>
+        </div>
+      )}
+
+      <main className="mx-auto max-w-7xl px-4 py-6 sm:px-6 lg:px-8">
+        <CsvUploadBanner
+          hasData={hasData}
+          showUploadPanel={showUploadPanel}
+          onClose={() => setShowUploadPanel(false)}
+          onUploadFile={handleUploadFile}
+          onLoadSample={handleLoadSample}
+          uploading={uploading}
+        />
+
+        {loading ? (
+          <div className="flex flex-col items-center justify-center rounded-2xl border border-slate-200 bg-white py-20 shadow-sm">
+            <Loader2 className="h-8 w-8 animate-spin text-indigo-600" />
+            <p className="mt-3 text-sm font-medium text-slate-600">
+              Loading Retail Inventory Intelligence...
+            </p>
+          </div>
+        ) : !hasData ? null : activeTab === "dashboard" ? (
+          <>
+            <KpiCards summary={summary} />
+            <ForecastAndSimulator
+              products={products}
+              selectedProductId={selectedProductId}
+              onSelectProduct={setSelectedProductId}
+            />
+            <InventoryTable
+              products={products}
+              selectedProductId={selectedProductId}
+              onSelectProduct={setSelectedProductId}
+              onOpenPoModal={setPoModalProduct}
+            />
+          </>
+        ) : activeTab === "optimizer" ? (
+          <RopMarkdownTab
+            products={products}
+            purchaseOrders={purchaseOrders}
+            onOpenPoModal={setPoModalProduct}
+            onApplyMarkdown={handleApplyMarkdown}
+            applyingMarkdownId={applyingMarkdownId}
+          />
+        ) : (
+          <PosSimulatorTab
+            products={products}
+            recentTransactions={recentTransactions}
+            posAlerts={posAlerts}
+            onCheckout={handlePosCheckout}
+            checkingOut={checkingOut}
+          />
+        )}
+      </main>
+
+      <PurchaseOrderModal
+        product={poModalProduct}
+        onClose={() => setPoModalProduct(null)}
+        onSubmitPo={handleCreatePo}
+        submitting={submittingPo}
+      />
+    </div>
+  );
+}
