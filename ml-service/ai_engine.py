@@ -10,10 +10,6 @@ import warnings
 
 import numpy as np
 import pandas as pd
-from sklearn.cluster import KMeans
-from sklearn.ensemble import IsolationForest, RandomForestRegressor
-from sklearn.preprocessing import StandardScaler
-from statsmodels.tsa.holtwinters import ExponentialSmoothing
 
 
 def _compute_smape(actual: np.ndarray, predicted: np.ndarray) -> float:
@@ -32,6 +28,8 @@ def _fit_holt_winters(values: np.ndarray, horizon: int) -> tuple[np.ndarray | No
     with warnings.catch_warnings():
         warnings.simplefilter("ignore")
         try:
+            from statsmodels.tsa.holtwinters import ExponentialSmoothing
+
             model = ExponentialSmoothing(
                 values,
                 trend="add",
@@ -57,6 +55,8 @@ def _fit_exp_smoothing(values: np.ndarray, horizon: int) -> tuple[np.ndarray | N
     with warnings.catch_warnings():
         warnings.simplefilter("ignore")
         try:
+            from statsmodels.tsa.holtwinters import ExponentialSmoothing
+
             model = ExponentialSmoothing(
                 values,
                 trend="add",
@@ -81,6 +81,8 @@ def _fit_random_forest(
     if n < 14 or float(np.std(values)) <= 1e-6:
         return None, 1.0
     try:
+        from sklearn.ensemble import RandomForestRegressor
+
         rows = []
         for idx in range(7, n):
             dt = dates[idx]
@@ -272,7 +274,9 @@ def detect_demand_anomalies(daily_series: pd.Series) -> list[dict[str, Any]]:
     z_scores = residuals / rolling_std
     features = np.column_stack([values, residuals, z_scores])
 
-    iso = IsolationForest(contamination=0.05, random_state=42)
+    from sklearn.ensemble import IsolationForest
+
+    iso = IsolationForest(contamination=0.05, n_jobs=1, random_state=42)
     labels = iso.fit_predict(features)
 
     anomalies: list[dict[str, Any]] = []
@@ -434,9 +438,12 @@ def apply_abc_xyz_and_kmeans(products: list[dict[str, Any]]) -> None:
         ]
         for p in products
     ]
+    from sklearn.cluster import KMeans
+    from sklearn.preprocessing import StandardScaler
+
     X = StandardScaler().fit_transform(np.array(feat_rows, dtype=float))
     n_clusters = min(4, len(products))
-    km = KMeans(n_clusters=n_clusters, n_init=10, random_state=42)
+    km = KMeans(n_clusters=n_clusters, n_init=5, random_state=42)
     labels = km.fit_predict(X)
 
     # Label clusters semantically by inspecting each cluster's mean metrics

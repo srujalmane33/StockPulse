@@ -1,8 +1,23 @@
 """FastAPI ML Microservice for Retail Demand Forecasting & Inventory Intelligence."""
 
+import os
+
+# Prevent OpenBLAS/OMP from spawning huge per-CPU thread pools on low-memory containers (e.g. Render 512MB)
+for _env_key in (
+    "OMP_NUM_THREADS",
+    "OPENBLAS_NUM_THREADS",
+    "MKL_NUM_THREADS",
+    "BLIS_NUM_THREADS",
+    "VECLIB_MAXIMUM_THREADS",
+    "NUMEXPR_NUM_THREADS",
+):
+    os.environ.setdefault(_env_key, "1")
+
 from datetime import timedelta
+import gc
 import io
 import re
+import resource
 import warnings
 from typing import Any
 
@@ -11,16 +26,8 @@ from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import PlainTextResponse
 import numpy as np
 import pandas as pd
-from statsmodels.tsa.holtwinters import ExponentialSmoothing
 
 from generate_sample_data import generate_dataset
-from ai_engine import (
-    apply_abc_xyz_and_kmeans,
-    detect_demand_anomalies,
-    generate_rescue_bundles,
-    optimize_dynamic_markdown,
-    run_model_tournament,
-)
 
 app = FastAPI(
     title="Retail Inventory Intelligence ML Service",
@@ -254,86 +261,6 @@ def _match_columns(df: pd.DataFrame) -> tuple[dict[str, str], dict[str, str]]:
     return canonical_to_orig, mapping_display
 
 
-def forecast_product_demand(
-    daily_series: pd.Series, horizon: int = 14
-) -> tuple[list[float], list[float], list[float], str]:
-    """Forecast next `horizon` days using Holt-Winters with moving-average fallback."""
-    values = daily_series.astype(float).values
-    n = len(values)
-    model_used = "moving_average"
-    forecast_vals: np.ndarray | None = None
-    residual_std = float(np.std(values)) if n > 1 else 1.0
-
-    with warnings.catch_warnings():
-        warnings.simplefilter("ignore")
-
-        if n >= 14 and float(np.std(values)) > 1e-6:
-            try:
-                model = ExponentialSmoothing(
-                    values,
-                    trend="add",
-                    damped_trend=True,
-                    seasonal="add",
-                    seasonal_periods=7,
-                    initialization_method="estimated",
-                )
-                fit = model.fit(optimized=True)
-                candidate = fit.forecast(horizon)
-                if np.all(np.isfinite(candidate)):
-                    forecast_vals = candidate
-                    residuals = values - fit.fittedvalues
-                    residual_std = float(np.std(residuals))
-                    model_used = "holt_winters_seasonal"
-            except Exception:
-                forecast_vals = None
-
-        if forecast_vals is None and n >= 7 and float(np.std(values)) > 1e-6:
-            try:
-                model = ExponentialSmoothing(
-                    values,
-                    trend="add",
-                    damped_trend=True,
-                    seasonal=None,
-                    initialization_method="estimated",
-                )
-                fit = model.fit(optimized=True)
-                candidate = fit.forecast(horizon)
-                if np.all(np.isfinite(candidate)):
-                    forecast_vals = candidate
-                    residuals = values - fit.fittedvalues
-                    residual_std = float(np.std(residuals))
-                    model_used = "exponential_smoothing_trend"
-            except Exception:
-                forecast_vals = None
-
-    if forecast_vals is None:
-        window = min(n, 7)
-        ma_value = float(np.mean(values[-window:])) if window > 0 else 0.0
-        forecast_vals = np.full(horizon, ma_value, dtype=float)
-        model_used = "moving_average"
-
-    clamped = np.clip(forecast_vals, 0.0, None)
-    # Prevent extreme outliers if noisy small series produces runaway values
-    hist_max = max(float(np.max(values)) * 2.5, 5.0) if n > 0 else 5.0
-    clamped = np.clip(clamped, 0.0, hist_max)
-
-    lower_bounds = []
-    upper_bounds = []
-    preds = []
-    safe_std = max(residual_std, 0.5)
-
-    for step_idx, val in enumerate(clamped, start=1):
-        margin = safe_std * (1.0 + 0.06 * step_idx)
-        p = round(float(val), 2)
-        lo = round(max(0.0, p - margin), 2)
-        hi = round(p + margin, 2)
-        preds.append(p)
-        lower_bounds.append(lo)
-        upper_bounds.append(hi)
-
-    return preds, lower_bounds, upper_bounds, model_used
-
-
 def classify_stockout_status(days_until_stockout: float) -> str:
     if days_until_stockout <= 5.0:
         return "CRITICAL"
@@ -399,9 +326,28 @@ def root() -> dict[str, Any]:
     }
 
 
+def _get_memory_mb() -> float:
+    try:
+        with open("/proc/self/status", "r", encoding="utf-8") as fh:
+            for line in fh:
+                if line.startswith("VmRSS:"):
+                    kb = float(line.split()[1])
+                    return round(kb / 1024.0, 1)
+    except OSError:
+        pass
+    rss = resource.getrusage(resource.RUSAGE_SELF).ru_maxrss
+    # macOS reports bytes, Linux reports KiB
+    divisor = (1024.0 * 1024.0) if os.uname().sysname == "Darwin" else 1024.0
+    return round(rss / divisor, 1)
+
+
 @app.get("/health")
-def health_check() -> dict[str, str]:
-    return {"status": "ok", "service": "ml-forecasting-engine"}
+def health_check() -> dict[str, Any]:
+    return {
+        "status": "ok",
+        "service": "ml-forecasting-engine",
+        "memory_mb": _get_memory_mb(),
+    }
 
 
 @app.get("/sample-csv", response_class=PlainTextResponse)
@@ -550,6 +496,14 @@ async def predict_csv(
             status_code=400,
             detail="No valid sales records remained after parsing dates and product identifiers.",
         )
+
+    from ai_engine import (
+        apply_abc_xyz_and_kmeans,
+        detect_demand_anomalies,
+        generate_rescue_bundles,
+        optimize_dynamic_markdown,
+        run_model_tournament,
+    )
 
     global_max_date = df["date"].max().normalize()
     unique_skus = df["product_id"].nunique()
@@ -722,6 +676,10 @@ async def predict_csv(
         "bundle_count": len(bundles),
         "last_historical_date": global_max_date.strftime("%Y-%m-%d"),
     }
+
+    # Free intermediate DataFrames before serializing JSON
+    del raw_df, work_df, df
+    gc.collect()
 
     return {
         "summary": summary,
