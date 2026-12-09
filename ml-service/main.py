@@ -1,6 +1,9 @@
 """FastAPI ML Microservice for Retail Demand Forecasting & Inventory Intelligence."""
 
+import faulthandler
 import os
+
+faulthandler.enable()
 
 # Prevent OpenBLAS/OMP from spawning huge per-CPU thread pools on low-memory containers (e.g. Render 512MB)
 for _env_key in (
