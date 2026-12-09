@@ -1,8 +1,16 @@
 import axios from "axios";
 
+function resolveApiBaseUrl() {
+  const raw = (import.meta.env.VITE_API_URL || "").trim().replace(/\/+$/, "");
+  if (!raw) return "/api";
+  return raw.endsWith("/api") ? raw : `${raw}/api`;
+}
+
+export const API_BASE_URL = resolveApiBaseUrl();
+
 const api = axios.create({
-  baseURL: import.meta.env.VITE_API_URL || "/api",
-  timeout: 60000,
+  baseURL: API_BASE_URL,
+  timeout: 90000,
 });
 
 export async function fetchInventory() {
@@ -29,8 +37,7 @@ export async function loadSampleDataset() {
 }
 
 export function getSampleCsvDownloadUrl() {
-  const base = import.meta.env.VITE_API_URL || "/api";
-  return `${base}/inventory/sample-csv`;
+  return `${API_BASE_URL}/inventory/sample-csv`;
 }
 
 export async function submitPosCheckout(items) {

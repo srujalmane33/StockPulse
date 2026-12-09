@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useState } from "react";
 import { AlertCircle, Bot, CheckCircle2, X } from "lucide-react";
 import {
+  API_BASE_URL,
   applyMarkdown,
   createPurchaseOrder,
   fetchInventory,
@@ -79,7 +80,7 @@ export default function App() {
           showToast(
             "error",
             err?.response?.data?.error ||
-              "Could not connect to backend API (port 5001)."
+              `Could not connect to backend API (${API_BASE_URL}).`
           );
         }
       } finally {
