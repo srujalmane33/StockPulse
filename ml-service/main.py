@@ -315,7 +315,7 @@ def evaluate_overstock(
     }
 
 
-@app.get("/")
+@app.api_route("/", methods=["GET", "HEAD"])
 def root() -> dict[str, Any]:
     return {
         "service": "Retail Inventory Intelligence ML Service",
@@ -341,7 +341,7 @@ def _get_memory_mb() -> float:
     return round(rss / divisor, 1)
 
 
-@app.get("/health")
+@app.api_route("/health", methods=["GET", "HEAD"])
 def health_check() -> dict[str, Any]:
     return {
         "status": "ok",
@@ -366,6 +366,7 @@ async def predict_csv(
         raise HTTPException(status_code=400, detail="Please upload a valid .csv file.")
 
     raw_bytes = await file.read()
+    print(f"[ML] predict_csv start file={file.filename} bytes={len(raw_bytes)} mem={_get_memory_mb()}MB", flush=True)
     if not raw_bytes:
         raise HTTPException(status_code=400, detail="Uploaded CSV file is empty.")
 
@@ -375,6 +376,8 @@ async def predict_csv(
         raise HTTPException(
             status_code=400, detail=f"Failed to parse CSV file: {exc}"
         ) from exc
+
+    print(f"[ML] csv parsed rows={len(raw_df)} cols={len(raw_df.columns)} mem={_get_memory_mb()}MB", flush=True)
 
     if raw_df.empty or len(raw_df.columns) == 0:
         raise HTTPException(
@@ -507,6 +510,7 @@ async def predict_csv(
 
     global_max_date = df["date"].max().normalize()
     unique_skus = df["product_id"].nunique()
+    print(f"[ML] cleaned rows={len(df)} skus={unique_skus} mem={_get_memory_mb()}MB", flush=True)
     fast_mode = unique_skus > 60
     if fast_mode:
         schema_warnings.append(
@@ -649,6 +653,7 @@ async def predict_csv(
         )
 
     # Enrich all SKUs with ABC-XYZ tiers, K-Means AI clusters & AI-tuned safety stock
+    print(f"[ML] clustering start mem={_get_memory_mb()}MB", flush=True)
     apply_abc_xyz_and_kmeans(products_output)
     bundles = generate_rescue_bundles(products_output)
 
@@ -680,6 +685,7 @@ async def predict_csv(
     # Free intermediate DataFrames before serializing JSON
     del raw_df, work_df, df
     gc.collect()
+    print(f"[ML] predict_csv done skus={len(products_output)} mem={_get_memory_mb()}MB", flush=True)
 
     return {
         "summary": summary,
