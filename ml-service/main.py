@@ -2,6 +2,7 @@
 
 from datetime import timedelta
 import io
+import re
 import warnings
 from typing import Any
 
@@ -28,14 +29,222 @@ app.add_middleware(
     allow_headers=["*"],
 )
 
-REQUIRED_COLUMNS = {
-    "date",
-    "product_id",
-    "product_name",
-    "units_sold",
-    "price",
-    "current_stock",
+COLUMN_ALIASES: dict[str, list[str]] = {
+    "date": [
+        "date",
+        "sale_date",
+        "sales_date",
+        "order_date",
+        "invoice_date",
+        "transaction_date",
+        "txn_date",
+        "purchase_date",
+        "timestamp",
+        "created_at",
+        "day",
+        "period",
+        "dt",
+        "week_date",
+        "month",
+    ],
+    "product_id": [
+        "product_id",
+        "sku",
+        "sku_id",
+        "sku_code",
+        "item_id",
+        "item_code",
+        "product_code",
+        "stock_code",
+        "barcode",
+        "upc",
+        "ean",
+        "asin",
+        "variant_id",
+        "id",
+    ],
+    "product_name": [
+        "product_name",
+        "item_name",
+        "sku_name",
+        "name",
+        "title",
+        "description",
+        "product_description",
+        "item_description",
+        "product",
+        "item",
+        "merchandise",
+        "sub_category",
+        "category",
+    ],
+    "units_sold": [
+        "units_sold",
+        "quantity_sold",
+        "qty_sold",
+        "sales_qty",
+        "sales_units",
+        "quantity",
+        "qty",
+        "units",
+        "sold",
+        "demand",
+        "order_qty",
+        "volume",
+        "count",
+        "sales",
+    ],
+    "price": [
+        "price",
+        "unit_price",
+        "selling_price",
+        "retail_price",
+        "sale_price",
+        "item_price",
+        "mrp",
+        "rate",
+        "unit_cost",
+        "cost",
+    ],
+    "revenue": [
+        "revenue",
+        "total_sales",
+        "total_amount",
+        "sales_amount",
+        "gross_sales",
+        "amount",
+        "total_price",
+        "line_total",
+    ],
+    "current_stock": [
+        "current_stock",
+        "stock_on_hand",
+        "on_hand",
+        "stock",
+        "inventory",
+        "inventory_level",
+        "available_stock",
+        "stock_qty",
+        "qty_on_hand",
+        "remaining_stock",
+        "closing_stock",
+        "balance",
+        "soh",
+        "in_stock",
+    ],
 }
+
+
+def _normalize_header(col: Any) -> str:
+    raw = str(col).strip()
+    snake = re.sub(r"([a-z0-9])([A-Z])", r"\1_\2", raw)
+    return re.sub(r"[^a-z0-9]+", "_", snake.lower()).strip("_")
+
+
+def _decode_csv_text(raw_bytes: bytes) -> str:
+    for encoding in ("utf-8-sig", "utf-8", "cp1252", "latin-1"):
+        try:
+            return raw_bytes.decode(encoding)
+        except UnicodeDecodeError:
+            continue
+    return raw_bytes.decode("utf-8", errors="replace")
+
+
+def _read_flexible_csv(raw_bytes: bytes) -> pd.DataFrame:
+    text = _decode_csv_text(raw_bytes)
+    df = pd.read_csv(io.StringIO(text))
+    if len(df.columns) == 1:
+        first_line = text.splitlines()[0] if text.splitlines() else ""
+        if any(sep in first_line for sep in (";", "\t", "|")):
+            df = pd.read_csv(io.StringIO(text), sep=None, engine="python")
+    return df
+
+
+def _clean_numeric_series(series: pd.Series) -> pd.Series:
+    if pd.api.types.is_numeric_dtype(series):
+        return pd.to_numeric(series, errors="coerce")
+    cleaned = (
+        series.astype(str)
+        .str.replace(r"[$€£₹¥,\s]", "", regex=True)
+        .str.extract(r"(-?\d*\.?\d+)", expand=False)
+    )
+    return pd.to_numeric(cleaned, errors="coerce")
+
+
+def _parse_dates_smart(series: pd.Series) -> pd.Series:
+    parsed_default = pd.to_datetime(series, format="mixed", errors="coerce")
+    parsed_dayfirst = pd.to_datetime(
+        series, format="mixed", dayfirst=True, errors="coerce"
+    )
+    if parsed_dayfirst.notna().sum() > parsed_default.notna().sum():
+        return parsed_dayfirst
+    return parsed_default
+
+
+def _match_columns(df: pd.DataFrame) -> tuple[dict[str, str], dict[str, str]]:
+    """Map raw DataFrame columns to canonical schema fields using aliases + heuristics."""
+    norm_to_orig: dict[str, str] = {}
+    for orig in df.columns:
+        norm = _normalize_header(orig)
+        if norm and norm not in norm_to_orig:
+            norm_to_orig[norm] = str(orig)
+
+    used_orig: set[str] = set()
+    canonical_to_orig: dict[str, str] = {}
+
+    # Pass 1: exact alias matches
+    for target, aliases in COLUMN_ALIASES.items():
+        for alias in aliases:
+            if alias in norm_to_orig and norm_to_orig[alias] not in used_orig:
+                orig_col = norm_to_orig[alias]
+                canonical_to_orig[target] = orig_col
+                used_orig.add(orig_col)
+                break
+
+    # Pass 2: substring heuristic fallback for unmatched targets
+    heuristics: dict[str, tuple[str, ...]] = {
+        "date": ("date", "time", "day"),
+        "product_id": ("sku", "product_id", "item_id", "code", "barcode"),
+        "product_name": ("product", "item", "name", "desc", "title"),
+        "units_sold": ("qty", "quant", "unit", "sold", "demand", "sale"),
+        "price": ("price", "mrp", "rate", "cost"),
+        "current_stock": ("stock", "invent", "on_hand", "soh"),
+    }
+    for target, keywords in heuristics.items():
+        if target in canonical_to_orig:
+            continue
+        for norm, orig_col in norm_to_orig.items():
+            if orig_col in used_orig:
+                continue
+            if any(kw in norm for kw in keywords):
+                canonical_to_orig[target] = orig_col
+                used_orig.add(orig_col)
+                break
+
+    # Pass 3: content-based date detection if no date header matched
+    if "date" not in canonical_to_orig:
+        for orig_col in df.columns:
+            if str(orig_col) in used_orig:
+                continue
+            if pd.api.types.is_numeric_dtype(df[orig_col]):
+                continue
+            sample = df[orig_col].dropna().astype(str).str.strip().head(25)
+            if sample.empty:
+                continue
+            # Require date-like separators or alpha month characters (avoid pure numeric strings)
+            looks_like_date = sample.str.contains(r"[-/]|[a-zA-Z]{3}", regex=True).mean() >= 0.7
+            if not looks_like_date:
+                continue
+            parsed = _parse_dates_smart(sample)
+            if parsed.notna().mean() >= 0.7:
+                canonical_to_orig["date"] = str(orig_col)
+                used_orig.add(str(orig_col))
+                break
+
+    mapping_display = {
+        orig: target for target, orig in canonical_to_orig.items()
+    }
+    return canonical_to_orig, mapping_display
 
 
 def forecast_product_demand(
@@ -208,52 +417,165 @@ async def predict_csv(
         raise HTTPException(status_code=400, detail="Uploaded CSV file is empty.")
 
     try:
-        text = raw_bytes.decode("utf-8-sig")
-        df = pd.read_csv(io.StringIO(text))
+        raw_df = _read_flexible_csv(raw_bytes)
     except Exception as exc:
         raise HTTPException(
             status_code=400, detail=f"Failed to parse CSV file: {exc}"
         ) from exc
 
-    df.columns = [str(col).strip().lower() for col in df.columns]
-    missing_cols = REQUIRED_COLUMNS - set(df.columns)
-    if missing_cols:
+    if raw_df.empty or len(raw_df.columns) == 0:
         raise HTTPException(
-            status_code=400,
-            detail=f"CSV missing required columns: {', '.join(sorted(missing_cols))}",
+            status_code=400, detail="Uploaded CSV file has no rows or columns."
         )
 
-    # Clean dataset
-    df["date"] = pd.to_datetime(df["date"], errors="coerce")
-    df["product_id"] = df["product_id"].astype(str).str.strip()
-    df["product_name"] = df["product_name"].astype(str).str.strip()
-    df = df.dropna(subset=["date", "product_id"])
-    df = df[df["product_id"] != ""]
+    col_map, mapping_display = _match_columns(raw_df)
+    detected_cols = [str(c) for c in raw_df.columns]
+    schema_warnings: list[str] = []
+
+    if "date" not in col_map:
+        raise HTTPException(
+            status_code=400,
+            detail=(
+                f"Could not detect a date column in CSV. Detected columns: {', '.join(detected_cols)}. "
+                "Expected a column like 'date', 'order_date', or 'invoice_date'."
+            ),
+        )
+
+    if "product_id" not in col_map and "product_name" not in col_map:
+        raise HTTPException(
+            status_code=400,
+            detail=(
+                f"Could not detect a product identifier or name column. Detected columns: {', '.join(detected_cols)}. "
+                "Expected a column like 'product_id', 'sku', 'product_name', or 'item'."
+            ),
+        )
+
+    work_df = pd.DataFrame()
+    work_df["date"] = _parse_dates_smart(raw_df[col_map["date"]])
+
+    if "product_name" in col_map:
+        work_df["product_name"] = (
+            raw_df[col_map["product_name"]]
+            .replace({np.nan: ""})
+            .astype(str)
+            .str.strip()
+        )
+    if "product_id" in col_map:
+        work_df["product_id"] = (
+            raw_df[col_map["product_id"]]
+            .replace({np.nan: ""})
+            .astype(str)
+            .str.strip()
+        )
+
+    if "product_name" not in work_df:
+        work_df["product_name"] = work_df["product_id"]
+        schema_warnings.append("No product_name column found; used product_id as display name.")
+
+    if "product_id" not in work_df:
+        # Generate deterministic SKU codes from unique product_name values
+        non_empty_names = [n for n in work_df["product_name"].unique() if n]
+        name_to_sku = {
+            name: f"SKU-{idx + 1:03d}" for idx, name in enumerate(non_empty_names)
+        }
+        work_df["product_id"] = work_df["product_name"].map(name_to_sku).fillna("")
+        schema_warnings.append("Auto-generated product_id SKUs from product_name.")
+    else:
+        # Fill blank product_name from product_id if needed
+        blank_name = work_df["product_name"] == ""
+        work_df.loc[blank_name, "product_name"] = work_df.loc[blank_name, "product_id"]
+
+    if "units_sold" in col_map:
+        work_df["units_sold"] = (
+            _clean_numeric_series(raw_df[col_map["units_sold"]])
+            .fillna(0.0)
+            .clip(lower=0.0)
+        )
+    elif "price" in col_map or "revenue" in col_map:
+        work_df["units_sold"] = 1.0
+        schema_warnings.append(
+            "No quantity column found; treated each transaction row as 1 unit sold."
+        )
+    else:
+        raise HTTPException(
+            status_code=400,
+            detail=(
+                f"Could not detect a units/quantity sold column. Detected columns: {', '.join(detected_cols)}. "
+                "Expected a column like 'units_sold', 'quantity', 'qty', or 'sales'."
+            ),
+        )
+
+    if "price" in col_map:
+        work_df["price"] = (
+            _clean_numeric_series(raw_df[col_map["price"]])
+            .fillna(0.0)
+            .clip(lower=0.0)
+        )
+    elif "revenue" in col_map:
+        rev_series = (
+            _clean_numeric_series(raw_df[col_map["revenue"]])
+            .fillna(0.0)
+            .clip(lower=0.0)
+        )
+        work_df["price"] = (rev_series / work_df["units_sold"].clip(lower=1.0)).round(2)
+        schema_warnings.append("Derived unit price from revenue / units_sold.")
+    else:
+        work_df["price"] = 0.0
+        schema_warnings.append("No price column found; defaulted unit price to $0.00.")
+
+    stock_was_missing = "current_stock" not in col_map
+    if not stock_was_missing:
+        work_df["current_stock"] = _clean_numeric_series(
+            raw_df[col_map["current_stock"]]
+        ).clip(lower=0.0)
+    else:
+        work_df["current_stock"] = np.nan
+        schema_warnings.append(
+            "No current_stock column found; estimated ~10 days baseline stock per SKU."
+        )
+
+    # Clean invalid rows
+    df = work_df.dropna(subset=["date"]).copy()
+    df = df[(df["product_id"] != "") & (df["product_id"].str.lower() != "nan")]
 
     if df.empty:
         raise HTTPException(
-            status_code=400, detail="No valid sales records found in CSV after cleaning."
+            status_code=400,
+            detail="No valid sales records remained after parsing dates and product identifiers.",
         )
-
-    df["units_sold"] = pd.to_numeric(df["units_sold"], errors="coerce").fillna(0.0).clip(lower=0.0)
-    df["price"] = pd.to_numeric(df["price"], errors="coerce").fillna(0.0).clip(lower=0.0)
-    df["current_stock"] = pd.to_numeric(df["current_stock"], errors="coerce").fillna(0.0).clip(lower=0.0)
 
     global_max_date = df["date"].max().normalize()
     products_output: list[dict[str, Any]] = []
 
     for product_id, group in df.groupby("product_id"):
         group_sorted = group.sort_values("date")
-        latest_row = group_sorted.iloc[-1]
-        product_name = str(latest_row["product_name"])
-        price = round(float(latest_row["price"]), 2)
-        current_stock = int(round(float(latest_row["current_stock"])))
+        non_empty_names = group_sorted["product_name"][group_sorted["product_name"] != ""]
+        product_name = (
+            str(non_empty_names.iloc[-1])
+            if not non_empty_names.empty
+            else str(product_id)
+        )
+
+        valid_prices = group_sorted["price"][group_sorted["price"] > 0]
+        price = round(
+            float(valid_prices.iloc[-1])
+            if not valid_prices.empty
+            else float(group_sorted["price"].iloc[-1]),
+            2,
+        )
 
         # Aggregate daily sales and fill missing dates up to dataset max date
         daily = group_sorted.groupby(group_sorted["date"].dt.normalize())["units_sold"].sum()
         start_date = daily.index.min()
         full_idx = pd.date_range(start=start_date, end=global_max_date, freq="D")
         daily_resampled = daily.reindex(full_idx, fill_value=0.0)
+        avg_historical_daily = round(float(daily_resampled.mean()), 2)
+
+        valid_stocks = group_sorted["current_stock"].dropna()
+        if not valid_stocks.empty:
+            current_stock = int(round(float(valid_stocks.iloc[-1])))
+        else:
+            current_stock = max(10, int(round(avg_historical_daily * 10)))
 
         preds, lower_bounds, upper_bounds, model_used = forecast_product_demand(
             daily_resampled, horizon=14
@@ -305,7 +627,6 @@ async def predict_csv(
         ]
 
         inventory_value = round(current_stock * price, 2)
-        avg_historical_daily = round(float(daily_resampled.mean()), 2)
 
         products_output.append(
             {
@@ -351,4 +672,8 @@ async def predict_csv(
     return {
         "summary": summary,
         "products": products_output,
+        "schema_info": {
+            "mapped_columns": mapping_display,
+            "warnings": schema_warnings,
+        },
     }

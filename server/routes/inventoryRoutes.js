@@ -133,10 +133,14 @@ router.post("/upload-csv", upload.single("file"), async (req, res) => {
       .limit(20)
       .lean();
 
+    const warnings = mlResult.schema_info?.warnings || [];
+    const suffix = warnings.length > 0 ? ` (${warnings[0]})` : "";
+
     res.json({
-      message: `Forecasted ${savedProducts.length} products successfully.`,
+      message: `Forecasted ${savedProducts.length} products successfully.${suffix}`,
       summary: computeSummary(savedProducts),
       products: savedProducts,
+      schemaInfo: mlResult.schema_info || null,
       recentTransactions,
       purchaseOrders,
     });

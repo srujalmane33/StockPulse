@@ -48,10 +48,13 @@ export default function CsvUploadBanner({
             Upload Historical Retail Sales CSV
           </h2>
           <p className="mt-1 text-sm text-slate-500">
-            Required columns:{" "}
+            Standard columns:{" "}
             <code className="rounded bg-slate-100 px-1.5 py-0.5 text-xs font-medium text-slate-700">
               date, product_id, product_name, units_sold, price, current_stock
-            </code>
+            </code>{" "}
+            <span className="text-xs text-slate-400">
+              (auto-maps common POS/Excel aliases like InvoiceDate, SKU, Qty, UnitPrice, Stock)
+            </span>
           </p>
         </div>
         {hasData && (
