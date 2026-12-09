@@ -10,9 +10,10 @@ export function recalculateProductMetrics(product) {
   const avgDailyDemand = Math.max(0, Number(product.avg_daily_demand || 0));
   const predicted14d = Math.max(0, Number(product.predicted_14d_demand || 0));
   const leadTimeDays = Number(product.lead_time_days || 3);
+  const safetyPct = Number(product.ai_safety_stock_pct || 20) / 100;
 
   const leadTimeDemand = avgDailyDemand * leadTimeDays;
-  const safetyStock = Number((leadTimeDemand * 0.2).toFixed(2));
+  const safetyStock = Number((leadTimeDemand * safetyPct).toFixed(2));
   const reorderPoint = Number((leadTimeDemand + safetyStock).toFixed(1));
 
   const daysUntilStockout =
@@ -35,19 +36,21 @@ export function recalculateProductMetrics(product) {
     daysUntilStockout >= 45 ||
     (stockToSalesRatio >= 3.0 && currentStock >= 20);
 
-  let suggestedDiscountPct = 0;
+  let suggestedDiscountPct = Number(product.suggested_discount_pct || 0);
   let markdownReason = null;
   if (isOverstock) {
     if (daysUntilStockout >= 90 || stockToSalesRatio >= 6.0) {
-      suggestedDiscountPct = 30;
+      suggestedDiscountPct = suggestedDiscountPct || 20;
       markdownReason = "Severe slow-mover (90+ days cover)";
     } else if (daysUntilStockout >= 60 || stockToSalesRatio >= 4.0) {
-      suggestedDiscountPct = 20;
+      suggestedDiscountPct = suggestedDiscountPct || 15;
       markdownReason = "High excess inventory (60+ days cover)";
     } else {
-      suggestedDiscountPct = 15;
+      suggestedDiscountPct = suggestedDiscountPct || 15;
       markdownReason = "Elevated stock-to-sales ratio (>3x 14d demand)";
     }
+  } else {
+    suggestedDiscountPct = 0;
   }
 
   const excessUnits = isOverstock
@@ -76,11 +79,21 @@ export function recalculateProductMetrics(product) {
   return product;
 }
 
-export function computeSummary(products) {
+export function computeSummary(products, bundles = []) {
   const list = Array.isArray(products) ? products : [];
   const lastHistDate =
     list[0]?.historical_series?.[list[0].historical_series.length - 1]?.date ||
     null;
+
+  const avgAccuracy =
+    list.length > 0
+      ? Number(
+          (
+            list.reduce((acc, p) => acc + (p.accuracy_pct || 80), 0) /
+            list.length
+          ).toFixed(1)
+        )
+      : 0;
 
   return {
     total_products: list.length,
@@ -94,6 +107,9 @@ export function computeSummary(products) {
     total_predicted_14d_demand: Number(
       list.reduce((acc, p) => acc + (p.predicted_14d_demand || 0), 0).toFixed(2)
     ),
+    avg_forecast_accuracy_pct: avgAccuracy,
+    total_anomalies: list.reduce((acc, p) => acc + (p.anomaly_count || 0), 0),
+    bundle_count: Array.isArray(bundles) ? bundles.length : 0,
     last_historical_date: lastHistDate,
   };
 }

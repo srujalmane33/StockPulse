@@ -49,3 +49,8 @@ export async function applyMarkdown(productId) {
   );
   return data;
 }
+
+export async function askAiCopilot(question) {
+  const { data } = await api.post("/inventory/ai-copilot", { question });
+  return data;
+}

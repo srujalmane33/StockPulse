@@ -14,6 +14,13 @@ import pandas as pd
 from statsmodels.tsa.holtwinters import ExponentialSmoothing
 
 from generate_sample_data import generate_dataset
+from ai_engine import (
+    apply_abc_xyz_and_kmeans,
+    detect_demand_anomalies,
+    generate_rescue_bundles,
+    optimize_dynamic_markdown,
+    run_model_tournament,
+)
 
 app = FastAPI(
     title="Retail Inventory Intelligence ML Service",
@@ -577,9 +584,17 @@ async def predict_csv(
         else:
             current_stock = max(10, int(round(avg_historical_daily * 10)))
 
-        preds, lower_bounds, upper_bounds, model_used = forecast_product_demand(
-            daily_resampled, horizon=14
-        )
+        tournament = run_model_tournament(daily_resampled, horizon=14)
+        preds = tournament["preds"]
+        lower_bounds = tournament["lower_bounds"]
+        upper_bounds = tournament["upper_bounds"]
+        model_used = tournament["model_used"]
+
+        anomalies = detect_demand_anomalies(daily_resampled)
+        anomaly_by_date = {a["date"]: a for a in anomalies}
+
+        hist_std = float(daily_resampled.std()) if len(daily_resampled) > 1 else 0.0
+        demand_cv = round(hist_std / max(float(daily_resampled.mean()), 0.1), 2)
 
         predicted_14d_demand = round(float(sum(preds)), 2)
         avg_daily_demand = round(predicted_14d_demand / 14.0, 2)
@@ -607,14 +622,28 @@ async def predict_csv(
             days_until_stockout=days_until_stockout,
             price=price,
         )
+        dynamic_md = optimize_dynamic_markdown(
+            current_stock=current_stock,
+            predicted_14d_demand=predicted_14d_demand,
+            days_until_stockout=days_until_stockout,
+            price=price,
+            is_overstock=overstock_info["is_overstock"],
+        )
+        overstock_info.update(dynamic_md)
 
-        historical_series = [
-            {
-                "date": dt.strftime("%Y-%m-%d"),
-                "units_sold": round(float(val), 2),
-            }
-            for dt, val in daily_resampled.items()
-        ]
+        historical_series = []
+        for dt, val in daily_resampled.items():
+            dt_str = dt.strftime("%Y-%m-%d")
+            anom = anomaly_by_date.get(dt_str)
+            historical_series.append(
+                {
+                    "date": dt_str,
+                    "units_sold": round(float(val), 2),
+                    "is_anomaly": bool(anom),
+                    "anomaly_type": anom["type"] if anom else None,
+                    "expected_units": anom["expected_units"] if anom else None,
+                }
+            )
 
         forecast_series = [
             {
@@ -647,14 +676,30 @@ async def predict_csv(
                 "needs_reorder": needs_reorder,
                 "recommended_order_qty": recommended_order_qty,
                 "model_used": model_used,
+                "accuracy_pct": tournament["accuracy_pct"],
+                "mae": tournament["mae"],
+                "model_comparison": tournament["model_comparison"],
+                "demand_cv": demand_cv,
+                "anomalies": anomalies,
+                "anomaly_count": len(anomalies),
                 **overstock_info,
                 "historical_series": historical_series,
                 "forecast_series": forecast_series,
             }
         )
 
+    # Enrich all SKUs with ABC-XYZ tiers, K-Means AI clusters & AI-tuned safety stock
+    apply_abc_xyz_and_kmeans(products_output)
+    bundles = generate_rescue_bundles(products_output)
+
     # Sort by urgency (lowest days_until_stockout first)
     products_output.sort(key=lambda x: (x["days_until_stockout"], -x["predicted_14d_demand"]))
+
+    avg_accuracy = (
+        round(sum(p["accuracy_pct"] for p in products_output) / len(products_output), 1)
+        if products_output
+        else 0.0
+    )
 
     summary = {
         "total_products": len(products_output),
@@ -666,12 +711,16 @@ async def predict_csv(
         "total_predicted_14d_demand": round(
             sum(p["predicted_14d_demand"] for p in products_output), 2
         ),
+        "avg_forecast_accuracy_pct": avg_accuracy,
+        "total_anomalies": sum(p["anomaly_count"] for p in products_output),
+        "bundle_count": len(bundles),
         "last_historical_date": global_max_date.strftime("%Y-%m-%d"),
     }
 
     return {
         "summary": summary,
         "products": products_output,
+        "bundles": bundles,
         "schema_info": {
             "mapped_columns": mapping_display,
             "warnings": schema_warnings,

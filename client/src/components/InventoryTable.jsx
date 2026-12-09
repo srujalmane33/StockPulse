@@ -5,10 +5,13 @@ import {
   LineChart,
   Search,
   Tag,
+  Zap,
 } from "lucide-react";
 import {
   formatCurrency,
+  formatModelName,
   formatNumber,
+  getClusterBadgeClasses,
   getStatusBadgeClasses,
 } from "../utils/formatters";
 
@@ -38,7 +41,8 @@ export default function InventoryTable({
         if (!query) return true;
         return (
           p.product_name.toLowerCase().includes(query) ||
-          p.product_id.toLowerCase().includes(query)
+          p.product_id.toLowerCase().includes(query) ||
+          (p.ai_cluster || "").toLowerCase().includes(query)
         );
       })
       .sort((a, b) => {
@@ -65,25 +69,23 @@ export default function InventoryTable({
             Inventory Action Table
           </h2>
           <p className="text-xs text-slate-500">
-            Click any product to inspect its forecast curve or generate a
-            smart Purchase Order
+            Includes AI cluster segments, backtest accuracy, anomaly counts, and
+            smart PO generation
           </p>
         </div>
 
         <div className="flex flex-wrap items-center gap-3">
-          {/* Search */}
           <div className="relative">
             <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400" />
             <input
               type="text"
               value={search}
               onChange={(e) => setSearch(e.target.value)}
-              placeholder="Search SKU or product..."
+              placeholder="Search SKU, name, cluster..."
               className="w-56 rounded-lg border border-slate-200 bg-slate-50 py-1.5 pl-9 pr-3 text-xs text-slate-800 focus:border-indigo-500 focus:bg-white focus:outline-none"
             />
           </div>
 
-          {/* Filter Pills */}
           <div className="flex flex-wrap gap-1 rounded-lg bg-slate-100 p-1">
             {FILTERS.map((f) => (
               <button
@@ -107,7 +109,7 @@ export default function InventoryTable({
         <table className="min-w-full divide-y divide-slate-200 text-left text-sm">
           <thead className="bg-slate-50 text-xs font-semibold uppercase tracking-wider text-slate-500">
             <tr>
-              <th className="px-5 py-3.5">Product / SKU</th>
+              <th className="px-5 py-3.5">Product / AI Segment</th>
               <th
                 className="cursor-pointer px-4 py-3.5 hover:text-slate-800"
                 onClick={() => toggleSort("current_stock")}
@@ -121,10 +123,10 @@ export default function InventoryTable({
                 onClick={() => toggleSort("predicted_14d_demand")}
               >
                 <span className="inline-flex items-center gap-1">
-                  14d Forecast <ArrowUpDown className="h-3 w-3" />
+                  14d ML Forecast <ArrowUpDown className="h-3 w-3" />
                 </span>
               </th>
-              <th className="px-4 py-3.5">Smart ROP</th>
+              <th className="px-4 py-3.5">AI ROP</th>
               <th
                 className="cursor-pointer px-4 py-3.5 hover:text-slate-800"
                 onClick={() => toggleSort("days_until_stockout")}
@@ -133,7 +135,7 @@ export default function InventoryTable({
                   Days Left <ArrowUpDown className="h-3 w-3" />
                 </span>
               </th>
-              <th className="px-4 py-3.5">Status</th>
+              <th className="px-4 py-3.5">Risk &amp; Anomalies</th>
               <th className="px-5 py-3.5 text-right">Actions</th>
             </tr>
           </thead>
@@ -162,10 +164,19 @@ export default function InventoryTable({
                       <div className="font-semibold text-slate-900">
                         {product.product_name}
                       </div>
-                      <div className="mt-0.5 flex items-center gap-2 text-xs text-slate-500">
+                      <div className="mt-1 flex flex-wrap items-center gap-1.5 text-xs text-slate-500">
                         <span className="font-mono">{product.product_id}</span>
                         <span>·</span>
                         <span>{formatCurrency(product.price)}</span>
+                        {product.abc_xyz_label && (
+                          <span
+                            className={`rounded-full px-2 py-0.5 text-[10px] font-semibold ${getClusterBadgeClasses(
+                              product.ai_cluster
+                            )}`}
+                          >
+                            {product.abc_xyz_label} · {product.ai_cluster}
+                          </span>
+                        )}
                       </div>
                     </td>
 
@@ -180,10 +191,14 @@ export default function InventoryTable({
 
                     <td className="px-4 py-3.5">
                       <div className="font-semibold text-slate-900">
-                        {formatNumber(product.predicted_14d_demand, 1)}
+                        {formatNumber(product.predicted_14d_demand, 1)}{" "}
+                        <span className="text-xs font-normal text-slate-500">
+                          ({product.avg_daily_demand}/d)
+                        </span>
                       </div>
-                      <div className="text-xs text-slate-500">
-                        {product.avg_daily_demand}/day avg
+                      <div className="text-[11px] text-indigo-600">
+                        {formatModelName(product.model_used)} ·{" "}
+                        {product.accuracy_pct || 85}% acc
                       </div>
                     </td>
 
@@ -193,11 +208,11 @@ export default function InventoryTable({
                       </div>
                       {product.needs_reorder ? (
                         <span className="text-[11px] font-medium text-rose-600">
-                          Order +{product.recommended_order_qty}
+                          Order +{product.recommended_order_qty} ({product.ai_safety_stock_pct || 20}% buf)
                         </span>
                       ) : (
                         <span className="text-[11px] text-slate-400">
-                          Above ROP
+                          Above ROP ({product.ai_safety_stock_pct || 20}% buf)
                         </span>
                       )}
                     </td>
@@ -217,10 +232,16 @@ export default function InventoryTable({
                         >
                           {product.status}
                         </span>
+                        {product.anomaly_count > 0 && (
+                          <span className="inline-flex items-center gap-1 rounded-full bg-amber-50 px-2 py-0.5 text-[10px] font-semibold text-amber-700 ring-1 ring-amber-600/20">
+                            <Zap className="h-3 w-3" />
+                            {product.anomaly_count} spike/drop
+                          </span>
+                        )}
                         {product.is_overstock && (
-                          <span className="inline-flex items-center gap-1 rounded-full bg-violet-50 px-2 py-0.5 text-[11px] font-semibold text-violet-700 ring-1 ring-inset ring-violet-600/20">
+                          <span className="inline-flex items-center gap-1 rounded-full bg-violet-50 px-2 py-0.5 text-[10px] font-semibold text-violet-700 ring-1 ring-violet-600/20">
                             <Tag className="h-3 w-3" />
-                            -{product.suggested_discount_pct}% Markdown
+                            -{product.suggested_discount_pct}%
                           </span>
                         )}
                       </div>

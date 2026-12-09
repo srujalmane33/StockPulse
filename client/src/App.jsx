@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from "react";
-import { AlertCircle, CheckCircle2, Loader2, X } from "lucide-react";
+import { AlertCircle, Bot, CheckCircle2, X } from "lucide-react";
 import {
   applyMarkdown,
   createPurchaseOrder,
@@ -10,21 +10,27 @@ import {
 } from "./api/inventoryApi";
 import Navbar from "./components/Navbar";
 import CsvUploadBanner from "./components/CsvUploadBanner";
+import AiBriefingBanner from "./components/AiBriefingBanner";
 import KpiCards from "./components/KpiCards";
 import ForecastAndSimulator from "./components/ForecastAndSimulator";
 import InventoryTable from "./components/InventoryTable";
 import PurchaseOrderModal from "./components/PurchaseOrderModal";
 import RopMarkdownTab from "./components/RopMarkdownTab";
 import PosSimulatorTab from "./components/PosSimulatorTab";
+import SkeletonDashboard from "./components/SkeletonDashboard";
+import AiCopilotDrawer from "./components/AiCopilotDrawer";
 
 export default function App() {
   const [activeTab, setActiveTab] = useState("dashboard");
   const [loading, setLoading] = useState(true);
   const [uploading, setUploading] = useState(false);
   const [showUploadPanel, setShowUploadPanel] = useState(false);
+  const [copilotOpen, setCopilotOpen] = useState(false);
 
   const [summary, setSummary] = useState(null);
   const [products, setProducts] = useState([]);
+  const [bundles, setBundles] = useState([]);
+  const [briefing, setBriefing] = useState(null);
   const [recentTransactions, setRecentTransactions] = useState([]);
   const [purchaseOrders, setPurchaseOrders] = useState([]);
   const [selectedProductId, setSelectedProductId] = useState(null);
@@ -48,6 +54,8 @@ export default function App() {
     setSummary(data.summary || null);
     const list = data.products || [];
     setProducts(list);
+    setBundles(data.bundles || []);
+    setBriefing(data.briefing || null);
     if (data.recentTransactions) {
       setRecentTransactions(data.recentTransactions);
     }
@@ -71,7 +79,7 @@ export default function App() {
           showToast(
             "error",
             err?.response?.data?.error ||
-              "Could not connect to backend API (port 5000)."
+              "Could not connect to backend API (port 5001)."
           );
         }
       } finally {
@@ -185,12 +193,13 @@ export default function App() {
         criticalCount={summary?.critical_count || 0}
         onOpenUpload={() => setShowUploadPanel((v) => !v)}
         onLoadSample={handleLoadSample}
+        onOpenCopilot={() => setCopilotOpen(true)}
         loadingSample={uploading}
       />
 
       {/* Toast Notification */}
       {toast && (
-        <div className="fixed bottom-5 right-5 z-50 max-w-md">
+        <div className="fixed bottom-5 left-5 z-50 max-w-md">
           <div
             className={`flex items-start gap-3 rounded-xl border px-4 py-3 shadow-lg ${
               toast.type === "error"
@@ -215,6 +224,18 @@ export default function App() {
         </div>
       )}
 
+      {/* Floating AI Copilot Launcher */}
+      {hasData && !copilotOpen && (
+        <button
+          type="button"
+          onClick={() => setCopilotOpen(true)}
+          className="fixed bottom-5 right-5 z-40 inline-flex items-center gap-2 rounded-full bg-slate-900 px-4 py-3 text-xs font-semibold text-white shadow-xl ring-1 ring-indigo-400/40 transition hover:-translate-y-0.5 hover:bg-indigo-600"
+        >
+          <Bot className="h-4 w-4 text-indigo-300" />
+          Ask AI Copilot
+        </button>
+      )}
+
       <main className="mx-auto max-w-7xl px-4 py-6 sm:px-6 lg:px-8">
         <CsvUploadBanner
           hasData={hasData}
@@ -225,15 +246,14 @@ export default function App() {
           uploading={uploading}
         />
 
-        {loading ? (
-          <div className="flex flex-col items-center justify-center rounded-2xl border border-slate-200 bg-white py-20 shadow-sm">
-            <Loader2 className="h-8 w-8 animate-spin text-indigo-600" />
-            <p className="mt-3 text-sm font-medium text-slate-600">
-              Loading Retail Inventory Intelligence...
-            </p>
-          </div>
+        {loading || uploading ? (
+          <SkeletonDashboard isProcessing={uploading} />
         ) : !hasData ? null : activeTab === "dashboard" ? (
           <>
+            <AiBriefingBanner
+              briefing={briefing}
+              onOpenCopilot={() => setCopilotOpen(true)}
+            />
             <KpiCards summary={summary} />
             <ForecastAndSimulator
               products={products}
@@ -250,6 +270,7 @@ export default function App() {
         ) : activeTab === "optimizer" ? (
           <RopMarkdownTab
             products={products}
+            bundles={bundles}
             purchaseOrders={purchaseOrders}
             onOpenPoModal={setPoModalProduct}
             onApplyMarkdown={handleApplyMarkdown}
@@ -271,6 +292,11 @@ export default function App() {
         onClose={() => setPoModalProduct(null)}
         onSubmitPo={handleCreatePo}
         submitting={submittingPo}
+      />
+
+      <AiCopilotDrawer
+        open={copilotOpen}
+        onClose={() => setCopilotOpen(false)}
       />
     </div>
   );

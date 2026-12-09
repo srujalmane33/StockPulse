@@ -9,10 +9,15 @@ import { fileURLToPath } from "url";
 import { ProductForecast } from "../models/ProductForecast.js";
 import { PosTransaction } from "../models/PosTransaction.js";
 import { PurchaseOrder } from "../models/PurchaseOrder.js";
+import { StoreIntelligence } from "../models/StoreIntelligence.js";
 import {
   computeSummary,
   recalculateProductMetrics,
 } from "../utils/inventoryMetrics.js";
+import {
+  askInventoryCopilot,
+  buildMorningBriefing,
+} from "../utils/aiCopilot.js";
 
 const router = express.Router();
 const upload = multer({
@@ -45,35 +50,60 @@ async function forwardCsvBufferToMl(buffer, filename, leadTimeDays = 3) {
   return mlResponse.data;
 }
 
-async function persistForecastBatch(products) {
+async function persistForecastBatch(products, bundles = [], schemaInfo = null) {
   await ProductForecast.deleteMany({});
   if (products.length > 0) {
     await ProductForecast.insertMany(products);
   }
-  const saved = await ProductForecast.find().sort({
-    days_until_stockout: 1,
-    predicted_14d_demand: -1,
-  });
+  await StoreIntelligence.findOneAndUpdate(
+    { key: "latest" },
+    {
+      key: "latest",
+      bundles: bundles || [],
+      schema_info: schemaInfo || { mapped_columns: {}, warnings: [] },
+    },
+    { upsert: true, new: true }
+  );
+  const saved = await ProductForecast.find()
+    .sort({
+      days_until_stockout: 1,
+      predicted_14d_demand: -1,
+    })
+    .lean();
   return saved;
 }
 
-// GET /api/inventory — load dashboard state from MongoDB
-router.get("/", async (_req, res) => {
-  try {
-    const [products, recentTransactions, purchaseOrders] = await Promise.all([
+async function buildDashboardPayload() {
+  const [products, recentTransactions, purchaseOrders, intel] =
+    await Promise.all([
       ProductForecast.find()
         .sort({ days_until_stockout: 1, predicted_14d_demand: -1 })
         .lean(),
       PosTransaction.find().sort({ createdAt: -1 }).limit(20).lean(),
       PurchaseOrder.find().sort({ createdAt: -1 }).limit(20).lean(),
+      StoreIntelligence.findOne({ key: "latest" }).lean(),
     ]);
 
-    res.json({
-      summary: computeSummary(products),
-      products,
-      recentTransactions,
-      purchaseOrders,
-    });
+  const bundles = intel?.bundles || [];
+  const summary = computeSummary(products, bundles);
+  const briefing = buildMorningBriefing(products, bundles, summary);
+
+  return {
+    summary,
+    products,
+    bundles,
+    briefing,
+    schemaInfo: intel?.schema_info || null,
+    recentTransactions,
+    purchaseOrders,
+  };
+}
+
+// GET /api/inventory — load dashboard state from MongoDB
+router.get("/", async (_req, res) => {
+  try {
+    const payload = await buildDashboardPayload();
+    res.json(payload);
   } catch (error) {
     console.error("Failed to fetch inventory:", error);
     res.status(500).json({ error: "Failed to load inventory data." });
@@ -123,26 +153,19 @@ router.post("/upload-csv", upload.single("file"), async (req, res) => {
       leadTimeDays
     );
 
-    const savedProducts = await persistForecastBatch(mlResult.products || []);
-    const recentTransactions = await PosTransaction.find()
-      .sort({ createdAt: -1 })
-      .limit(20)
-      .lean();
-    const purchaseOrders = await PurchaseOrder.find()
-      .sort({ createdAt: -1 })
-      .limit(20)
-      .lean();
+    await persistForecastBatch(
+      mlResult.products || [],
+      mlResult.bundles || [],
+      mlResult.schema_info || null
+    );
+    const payload = await buildDashboardPayload();
 
     const warnings = mlResult.schema_info?.warnings || [];
     const suffix = warnings.length > 0 ? ` (${warnings[0]})` : "";
 
     res.json({
-      message: `Forecasted ${savedProducts.length} products successfully.${suffix}`,
-      summary: computeSummary(savedProducts),
-      products: savedProducts,
-      schemaInfo: mlResult.schema_info || null,
-      recentTransactions,
-      purchaseOrders,
+      message: `Forecasted ${payload.products.length} products successfully.${suffix}`,
+      ...payload,
     });
   } catch (error) {
     const mlDetail = error?.response?.data?.detail;
@@ -178,22 +201,16 @@ router.post("/load-sample", async (_req, res) => {
       3
     );
 
-    const savedProducts = await persistForecastBatch(mlResult.products || []);
-    const recentTransactions = await PosTransaction.find()
-      .sort({ createdAt: -1 })
-      .limit(20)
-      .lean();
-    const purchaseOrders = await PurchaseOrder.find()
-      .sort({ createdAt: -1 })
-      .limit(20)
-      .lean();
+    await persistForecastBatch(
+      mlResult.products || [],
+      mlResult.bundles || [],
+      mlResult.schema_info || null
+    );
+    const payload = await buildDashboardPayload();
 
     res.json({
-      message: `Loaded sample dataset (${savedProducts.length} products forecasted).`,
-      summary: computeSummary(savedProducts),
-      products: savedProducts,
-      recentTransactions,
-      purchaseOrders,
+      message: `Loaded sample dataset (${payload.products.length} products forecasted).`,
+      ...payload,
     });
   } catch (error) {
     const mlDetail = error?.response?.data?.detail;
@@ -281,20 +298,13 @@ router.post("/pos-checkout", async (req, res) => {
       }
     }
 
-    const [products, recentTransactions] = await Promise.all([
-      ProductForecast.find()
-        .sort({ days_until_stockout: 1, predicted_14d_demand: -1 })
-        .lean(),
-      PosTransaction.find().sort({ createdAt: -1 }).limit(20).lean(),
-    ]);
+    const payload = await buildDashboardPayload();
 
     res.json({
       message: "POS checkout completed.",
       transactions,
       alerts,
-      summary: computeSummary(products),
-      products,
-      recentTransactions,
+      ...payload,
     });
   } catch (error) {
     console.error("POS checkout failed:", error);
@@ -342,21 +352,14 @@ router.post("/purchase-orders", async (req, res) => {
       await product.save();
     }
 
-    const [products, purchaseOrders] = await Promise.all([
-      ProductForecast.find()
-        .sort({ days_until_stockout: 1, predicted_14d_demand: -1 })
-        .lean(),
-      PurchaseOrder.find().sort({ createdAt: -1 }).limit(20).lean(),
-    ]);
+    const payload = await buildDashboardPayload();
 
     res.status(201).json({
       message: receive_now
         ? `Purchase Order ${poNumber} received (+${qty} units added to stock).`
         : `Purchase Order ${poNumber} generated.`,
       purchaseOrder: po,
-      summary: computeSummary(products),
-      products,
-      purchaseOrders,
+      ...payload,
     });
   } catch (error) {
     console.error("Purchase order error:", error);
@@ -388,18 +391,47 @@ router.patch("/products/:productId/apply-markdown", async (req, res) => {
     recalculateProductMetrics(product);
     await product.save();
 
-    const products = await ProductForecast.find()
-      .sort({ days_until_stockout: 1, predicted_14d_demand: -1 })
-      .lean();
+    const payload = await buildDashboardPayload();
 
     res.json({
       message: `Applied ${product.suggested_discount_pct}% markdown to ${product.product_name}.`,
-      summary: computeSummary(products),
-      products,
+      ...payload,
     });
   } catch (error) {
     console.error("Apply markdown error:", error);
     res.status(500).json({ error: "Failed to apply markdown." });
+  }
+});
+
+// POST /api/inventory/ai-copilot — natural-language retail AI assistant
+router.post("/ai-copilot", async (req, res) => {
+  try {
+    const question = String(req.body?.question || "").trim();
+    if (!question) {
+      return res.status(400).json({ error: "Please enter a question." });
+    }
+
+    const payload = await buildDashboardPayload();
+    if (!payload.products.length) {
+      return res.json({
+        answer:
+          "No inventory data is loaded yet. Upload a CSV or click **Load Demo Dataset** first so I can analyze your SKUs!",
+        mode: "local-ai",
+        suggestedFollowups: [],
+      });
+    }
+
+    const reply = await askInventoryCopilot({
+      question,
+      products: payload.products,
+      bundles: payload.bundles,
+      summary: payload.summary,
+    });
+
+    res.json(reply);
+  } catch (error) {
+    console.error("AI Copilot error:", error);
+    res.status(500).json({ error: "AI Copilot could not process your request." });
   }
 });
 

@@ -5,17 +5,29 @@ import {
   ComposedChart,
   Legend,
   Line,
+  ReferenceDot,
   ReferenceLine,
   ResponsiveContainer,
   Tooltip,
   XAxis,
   YAxis,
 } from "recharts";
-import { RotateCcw, Sliders, Sparkles, Tag, Users } from "lucide-react";
+import {
+  Award,
+  Layers,
+  RotateCcw,
+  ShieldCheck,
+  Sliders,
+  Sparkles,
+  Tag,
+  Users,
+  Zap,
+} from "lucide-react";
 import {
   formatCurrency,
   formatModelName,
   formatNumber,
+  getClusterBadgeClasses,
   getStatusBadgeClasses,
 } from "../utils/formatters";
 
@@ -37,7 +49,6 @@ export default function ForecastAndSimulator({
 
   const isSimulating = trafficBoostPct !== 0 || promoDiscountPct !== 0;
 
-  // Price elasticity demand multiplier: 10% discount yields ~14% volume lift + traffic boost
   const demandMultiplier = useMemo(() => {
     const trafficFactor = 1 + trafficBoostPct / 100;
     const promoLiftFactor = 1 + (promoDiscountPct / 100) * 1.4;
@@ -54,9 +65,12 @@ export default function ForecastAndSimulator({
     const histRows = slicedHist.map((point, idx) => {
       const isLastHist = idx === slicedHist.length - 1;
       return {
-        date: point.date.slice(5), // MM-DD
+        date: point.date.slice(5),
         fullDate: point.date,
         historical: point.units_sold,
+        isAnomaly: Boolean(point.is_anomaly),
+        anomalyType: point.anomaly_type,
+        expectedUnits: point.expected_units,
         baselineForecast: isLastHist ? point.units_sold : null,
         simulatedForecast:
           isSimulating && isLastHist ? point.units_sold : null,
@@ -78,6 +92,11 @@ export default function ForecastAndSimulator({
 
     return [...histRows, ...forecastRows];
   }, [selectedProduct, historyWindow, demandMultiplier, isSimulating]);
+
+  const visibleAnomalies = useMemo(
+    () => chartData.filter((d) => d.isAnomaly && d.historical !== null),
+    [chartData]
+  );
 
   const simulationMetrics = useMemo(() => {
     if (!selectedProduct) return null;
@@ -117,9 +136,9 @@ export default function ForecastAndSimulator({
 
   return (
     <div className="mb-6 grid grid-cols-1 gap-6 lg:grid-cols-3">
-      {/* Left 2/3: Interactive Demand Forecast Chart */}
+      {/* Left 2/3: Interactive Demand Forecast Chart + ML Tournament */}
       <div className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm lg:col-span-2">
-        <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
+        <div className="mb-4 flex flex-wrap items-start justify-between gap-3">
           <div>
             <div className="flex flex-wrap items-center gap-2">
               <h2 className="text-base font-semibold text-slate-900">
@@ -132,24 +151,35 @@ export default function ForecastAndSimulator({
               >
                 {selectedProduct.status}
               </span>
-              <span className="inline-flex items-center gap-1 rounded-full bg-slate-100 px-2.5 py-0.5 text-[11px] font-medium text-slate-600">
-                <Sparkles className="h-3 w-3 text-indigo-500" />
-                {formatModelName(selectedProduct.model_used)}
+              <span className="inline-flex items-center gap-1 rounded-full bg-emerald-50 px-2.5 py-0.5 text-[11px] font-semibold text-emerald-700 ring-1 ring-emerald-600/20">
+                <ShieldCheck className="h-3 w-3" />
+                {selectedProduct.accuracy_pct || 85}% Accuracy
               </span>
+              {selectedProduct.ai_cluster && (
+                <span
+                  className={`inline-flex items-center gap-1 rounded-full px-2.5 py-0.5 text-[11px] font-semibold ${getClusterBadgeClasses(
+                    selectedProduct.ai_cluster
+                  )}`}
+                >
+                  <Layers className="h-3 w-3" />
+                  {selectedProduct.abc_xyz_label} · {selectedProduct.ai_cluster}
+                </span>
+              )}
             </div>
-            <p className="mt-1 text-xs text-slate-500">
-              Current Stock:{" "}
+            <p className="mt-1.5 text-xs text-slate-500">
+              Winner:{" "}
+              <strong className="text-indigo-700">
+                {formatModelName(selectedProduct.model_used)}
+              </strong>{" "}
+              · Stock:{" "}
               <strong className="text-slate-800">
                 {selectedProduct.current_stock} units
               </strong>{" "}
-              · Avg Daily Forecast:{" "}
+              · AI Safety Buffer:{" "}
               <strong className="text-slate-800">
-                {selectedProduct.avg_daily_demand} units/day
+                {selectedProduct.ai_safety_stock_pct || 20}%
               </strong>{" "}
-              · ROP:{" "}
-              <strong className="text-slate-800">
-                {selectedProduct.reorder_point} units
-              </strong>
+              (ROP: <strong>{selectedProduct.reorder_point}</strong>)
             </p>
           </div>
 
@@ -157,7 +187,7 @@ export default function ForecastAndSimulator({
             <select
               value={selectedProduct.product_id}
               onChange={(e) => onSelectProduct(e.target.value)}
-              className="rounded-lg border border-slate-200 bg-slate-50 px-3 py-1.5 text-xs font-medium text-slate-800 focus:border-indigo-500 focus:outline-none"
+              className="max-w-[230px] rounded-lg border border-slate-200 bg-slate-50 px-3 py-1.5 text-xs font-medium text-slate-800 focus:border-indigo-500 focus:outline-none"
             >
               {products.map((p) => (
                 <option key={p.product_id} value={p.product_id}>
@@ -213,9 +243,13 @@ export default function ForecastAndSimulator({
                   color: "#f8fafc",
                   fontSize: "12px",
                 }}
-                labelFormatter={(label, payload) =>
-                  payload?.[0]?.payload?.fullDate || label
-                }
+                labelFormatter={(label, payload) => {
+                  const row = payload?.[0]?.payload;
+                  if (!row) return label;
+                  return row.isAnomaly
+                    ? `${row.fullDate} · AI ${row.anomalyType} Anomaly (Expected ~${row.expectedUnits})`
+                    : row.fullDate;
+                }}
               />
               <Legend wrapperStyle={{ fontSize: "12px", paddingTop: "8px" }} />
 
@@ -265,8 +299,67 @@ export default function ForecastAndSimulator({
                   connectNulls={false}
                 />
               )}
+
+              {visibleAnomalies.map((pt) => (
+                <ReferenceDot
+                  key={pt.fullDate}
+                  x={pt.date}
+                  y={pt.historical}
+                  r={5}
+                  fill={pt.anomalyType === "SPIKE" ? "#e11d48" : "#d97706"}
+                  stroke="#ffffff"
+                  strokeWidth={2}
+                />
+              ))}
             </ComposedChart>
           </ResponsiveContainer>
+        </div>
+
+        {/* ML Tournament Scoreboard & Anomaly Pills */}
+        <div className="mt-4 flex flex-col gap-3 border-t border-slate-100 pt-3.5">
+          {selectedProduct.model_comparison?.length > 0 && (
+            <div className="flex flex-wrap items-center gap-2">
+              <span className="inline-flex items-center gap-1 text-[11px] font-semibold uppercase tracking-wider text-slate-500">
+                <Award className="h-3.5 w-3.5 text-indigo-600" />
+                ML Backtest Tournament:
+              </span>
+              {selectedProduct.model_comparison.map((m) => (
+                <span
+                  key={m.model}
+                  className={`inline-flex items-center gap-1.5 rounded-lg px-2.5 py-1 text-[11px] font-medium ${
+                    m.is_winner
+                      ? "bg-indigo-50 font-semibold text-indigo-700 ring-1 ring-indigo-600/25"
+                      : "bg-slate-50 text-slate-600 ring-1 ring-slate-200"
+                  }`}
+                >
+                  {m.is_winner && <Sparkles className="h-3 w-3 text-indigo-600" />}
+                  {formatModelName(m.model)} · {m.accuracy_pct}% (MAE {m.mae})
+                </span>
+              ))}
+            </div>
+          )}
+
+          {selectedProduct.anomalies?.length > 0 && (
+            <div className="flex flex-wrap items-center gap-2">
+              <span className="inline-flex items-center gap-1 text-[11px] font-semibold uppercase tracking-wider text-rose-600">
+                <Zap className="h-3.5 w-3.5" />
+                IsolationForest Anomalies:
+              </span>
+              {selectedProduct.anomalies.map((anom) => (
+                <span
+                  key={anom.date}
+                  className={`inline-flex items-center gap-1 rounded-full px-2.5 py-0.5 text-[11px] font-medium ${
+                    anom.type === "SPIKE"
+                      ? "bg-rose-50 text-rose-700 ring-1 ring-rose-600/20"
+                      : "bg-amber-50 text-amber-700 ring-1 ring-amber-600/20"
+                  }`}
+                >
+                  {anom.date.slice(5)}: {anom.units_sold} sold (
+                  {anom.deviation_pct > 0 ? `+${anom.deviation_pct}%` : `${anom.deviation_pct}%`})
+                </span>
+              ))}
+            </div>
+          )}
         </div>
       </div>
 
@@ -303,7 +396,6 @@ export default function ForecastAndSimulator({
           </div>
 
           <div className="mt-5 space-y-5">
-            {/* Traffic Boost Slider */}
             <div>
               <div className="mb-1.5 flex items-center justify-between text-xs">
                 <span className="flex items-center gap-1.5 font-medium text-slate-700">
@@ -330,7 +422,6 @@ export default function ForecastAndSimulator({
               </div>
             </div>
 
-            {/* Promotional Discount Slider */}
             <div>
               <div className="mb-1.5 flex items-center justify-between text-xs">
                 <span className="flex items-center gap-1.5 font-medium text-slate-700">
@@ -359,7 +450,6 @@ export default function ForecastAndSimulator({
           </div>
         </div>
 
-        {/* Simulation Outcome Readout */}
         {simulationMetrics && (
           <div className="mt-5 rounded-xl border border-slate-200 bg-slate-50 p-4">
             <div className="mb-2 flex items-center justify-between">
