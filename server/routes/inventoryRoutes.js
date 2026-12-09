@@ -27,27 +27,60 @@ const upload = multer({
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
-const ML_SERVICE_URL = process.env.ML_SERVICE_URL || "http://127.0.0.1:8000";
+const RAW_ML_URL = (process.env.ML_SERVICE_URL || "").trim().replace(/\/+$/, "");
+const ML_SERVICE_URL = RAW_ML_URL
+  ? RAW_ML_URL.startsWith("http")
+    ? RAW_ML_URL
+    : `https://${RAW_ML_URL}`
+  : "http://127.0.0.1:8000";
 
 async function forwardCsvBufferToMl(buffer, filename, leadTimeDays = 3) {
-  const form = new FormData();
-  form.append("file", buffer, {
-    filename: filename || "sales_data.csv",
-    contentType: "text/csv",
-  });
+  const attempt = async () => {
+    const form = new FormData();
+    form.append("file", buffer, {
+      filename: filename || "sales_data.csv",
+      contentType: "text/csv",
+    });
 
-  const mlResponse = await axios.post(
-    `${ML_SERVICE_URL}/predict-csv?lead_time_days=${Number(leadTimeDays) || 3}`,
-    form,
-    {
-      headers: form.getHeaders(),
-      maxContentLength: Infinity,
-      maxBodyLength: Infinity,
-      timeout: 60000,
+    const mlResponse = await axios.post(
+      `${ML_SERVICE_URL}/predict-csv?lead_time_days=${Number(leadTimeDays) || 3}`,
+      form,
+      {
+        headers: form.getHeaders(),
+        maxContentLength: Infinity,
+        maxBodyLength: Infinity,
+        timeout: 110000,
+      }
+    );
+    return mlResponse.data;
+  };
+
+  try {
+    return await attempt();
+  } catch (err) {
+    const status = err?.response?.status;
+    // Retry once if Render ML service was waking up from cold sleep
+    if (status === 502 || status === 503 || status === 504 || err?.code === "ECONNRESET") {
+      await new Promise((r) => setTimeout(r, 2500));
+      return await attempt();
     }
-  );
+    throw err;
+  }
+}
 
-  return mlResponse.data;
+function formatMlError(error) {
+  const detail = error?.response?.data?.detail;
+  if (detail) return detail;
+  const status = error?.response?.status;
+  const code = error?.code || error?.message || "UNKNOWN_ERROR";
+  const host = ML_SERVICE_URL.replace(/^https?:\/\//, "");
+  if (!RAW_ML_URL && (code === "ECONNREFUSED" || String(code).includes("ECONNREFUSED"))) {
+    return "ML_SERVICE_URL is not configured on the backend server (still pointing to 127.0.0.1:8000).";
+  }
+  if (status) {
+    return `ML service (${host}) returned HTTP ${status}. Check Render ML service logs/memory.`;
+  }
+  return `Failed to reach ML service (${host}): ${code}`;
 }
 
 async function persistForecastBatch(products, bundles = [], schemaInfo = null) {
@@ -168,12 +201,10 @@ router.post("/upload-csv", upload.single("file"), async (req, res) => {
       ...payload,
     });
   } catch (error) {
-    const mlDetail = error?.response?.data?.detail;
-    console.error("CSV upload/forecast failed:", mlDetail || error.message);
-    res.status(error?.response?.status || 500).json({
-      error:
-        mlDetail ||
-        "Failed to process CSV with ML forecasting service. Ensure FastAPI is running on port 8000.",
+    const msg = formatMlError(error);
+    console.error("CSV upload/forecast failed:", msg);
+    res.status(error?.response?.status && error.response.status < 500 ? error.response.status : 502).json({
+      error: msg,
     });
   }
 });
@@ -213,12 +244,10 @@ router.post("/load-sample", async (_req, res) => {
       ...payload,
     });
   } catch (error) {
-    const mlDetail = error?.response?.data?.detail;
-    console.error("Load sample failed:", mlDetail || error.message);
-    res.status(500).json({
-      error:
-        mlDetail ||
-        "Failed to load sample dataset. Verify Python ML service (port 8000) and MongoDB are running.",
+    const msg = formatMlError(error);
+    console.error("Load sample failed:", msg);
+    res.status(502).json({
+      error: msg,
     });
   }
 });

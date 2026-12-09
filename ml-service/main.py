@@ -552,6 +552,12 @@ async def predict_csv(
         )
 
     global_max_date = df["date"].max().normalize()
+    unique_skus = df["product_id"].nunique()
+    fast_mode = unique_skus > 60
+    if fast_mode:
+        schema_warnings.append(
+            f"Large catalog ({unique_skus} SKUs): enabled fast forecasting mode for low-latency response."
+        )
     products_output: list[dict[str, Any]] = []
 
     for product_id, group in df.groupby("product_id"):
@@ -584,7 +590,7 @@ async def predict_csv(
         else:
             current_stock = max(10, int(round(avg_historical_daily * 10)))
 
-        tournament = run_model_tournament(daily_resampled, horizon=14)
+        tournament = run_model_tournament(daily_resampled, horizon=14, fast_mode=fast_mode)
         preds = tournament["preds"]
         lower_bounds = tournament["lower_bounds"]
         upper_bounds = tournament["upper_bounds"]

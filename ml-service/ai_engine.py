@@ -100,7 +100,7 @@ def _fit_random_forest(
         X = np.array(rows, dtype=float)
         y = values[7:]
         rf = RandomForestRegressor(
-            n_estimators=50, max_depth=6, min_samples_leaf=2, random_state=42
+            n_estimators=25, max_depth=6, min_samples_leaf=2, n_jobs=1, random_state=42
         )
         rf.fit(X, y)
         in_sample = rf.predict(X)
@@ -138,7 +138,7 @@ def _fit_moving_average(values: np.ndarray, horizon: int) -> tuple[np.ndarray, f
 
 
 def run_model_tournament(
-    daily_series: pd.Series, horizon: int = 14
+    daily_series: pd.Series, horizon: int = 14, fast_mode: bool = False
 ) -> dict[str, Any]:
     """Compare forecasting models via walk-forward backtesting and pick the best per SKU."""
     values = daily_series.astype(float).values
@@ -146,7 +146,7 @@ def run_model_tournament(
     n = len(values)
 
     # Walk-forward holdout evaluation when sufficient history exists
-    holdout = min(7, max(3, n // 5)) if n >= 12 else 0
+    holdout = min(7, max(3, n // 5)) if (n >= 12 and not fast_mode) else 0
     model_scores: list[dict[str, Any]] = []
 
     if holdout > 0 and float(np.std(values)) > 1e-6:
