@@ -102,7 +102,22 @@ export default function AddProductTab({
     }
   };
 
-  const activeFileLabel = datasetName || "custom_inventory.csv";
+  const activeFileLabel = datasetName || "uploaded.csv";
+
+  if (!products?.length) {
+    return (
+      <div className="rounded-2xl border border-dashed border-slate-300 bg-white p-10 text-center shadow-sm">
+        <FileSpreadsheet className="mx-auto h-10 w-10 text-slate-400" />
+        <h3 className="mt-3 text-base font-semibold text-slate-900">
+          No Existing CSV Loaded
+        </h3>
+        <p className="mt-1 text-xs text-slate-500">
+          Please upload an existing CSV file (or click{" "}
+          <strong>Load Demo Dataset</strong>) above before adding a new product.
+        </p>
+      </div>
+    );
+  }
 
   return (
     <div className="grid grid-cols-1 gap-6 lg:grid-cols-5">

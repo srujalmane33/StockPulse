@@ -123,6 +123,76 @@ function serializeProductsToCsv(products = []) {
   return [header, ...lines].join("\n");
 }
 
+function parseCsvLine(line, delimiter) {
+  const result = [];
+  let cur = "";
+  let inQuotes = false;
+  for (let i = 0; i < line.length; i += 1) {
+    const ch = line[i];
+    if (ch === '"') {
+      if (inQuotes && line[i + 1] === '"') {
+        cur += '"';
+        i += 1;
+      } else {
+        inQuotes = !inQuotes;
+      }
+    } else if (ch === delimiter && !inQuotes) {
+      result.push(cur.trim());
+      cur = "";
+    } else {
+      cur += ch;
+    }
+  }
+  result.push(cur.trim());
+  return result;
+}
+
+function appendProductRowsToExistingCsv(rawCsvText, mappedColumns = {}, newRows = []) {
+  const cleanText = String(rawCsvText || "").replace(/^\uFEFF/, "").trimEnd();
+  if (!cleanText) return "";
+
+  const firstNewline = cleanText.search(/\r?\n/);
+  const headerLine = firstNewline === -1 ? cleanText : cleanText.slice(0, firstNewline);
+  const delimiter = headerLine.includes(";")
+    ? ";"
+    : headerLine.includes("\t")
+    ? "\t"
+    : headerLine.includes("|")
+    ? "|"
+    : ",";
+
+  const headers = parseCsvLine(headerLine, delimiter);
+  const appendedLines = newRows.map((row) =>
+    headers
+      .map((origCol) => {
+        const canonical =
+          mappedColumns?.[origCol] ||
+          origCol.trim().toLowerCase().replace(/[^a-z0-9]+/g, "_");
+        switch (canonical) {
+          case "date":
+            return csvCell(row.date);
+          case "product_id":
+            return csvCell(row.product_id);
+          case "product_name":
+            return csvCell(row.product_name);
+          case "units_sold":
+            return row.units_sold;
+          case "price":
+            return row.price;
+          case "revenue":
+            return Number((row.units_sold * row.price).toFixed(2));
+          case "current_stock":
+            return row.current_stock;
+          default:
+            return "";
+        }
+      })
+      .join(delimiter)
+  );
+
+  return [cleanText, ...appendedLines].join("\n") + "\n";
+}
+
 function computeDatasetBatchId(products = []) {
   const signature = products
     .map((p) => {
@@ -142,7 +212,8 @@ async function persistForecastBatch(
   products,
   bundles = [],
   schemaInfo = null,
-  datasetName = "uploaded.csv"
+  datasetName = "uploaded.csv",
+  rawCsvText = ""
 ) {
   const batchId = computeDatasetBatchId(products);
   await ProductForecast.deleteMany({});
@@ -155,6 +226,7 @@ async function persistForecastBatch(
       key: "latest",
       batch_id: batchId,
       dataset_name: datasetName,
+      raw_csv_text: rawCsvText || serializeProductsToCsv(products),
       bundles: bundles || [],
       schema_info: schemaInfo || { mapped_columns: {}, warnings: [] },
     },
@@ -265,7 +337,8 @@ router.post("/upload-csv", upload.single("file"), async (req, res) => {
       mlResult.products || [],
       mlResult.bundles || [],
       mlResult.schema_info || null,
-      req.file.originalname || "uploaded.csv"
+      req.file.originalname || "uploaded.csv",
+      req.file.buffer.toString("utf-8")
     );
     const payload = await buildDashboardPayload();
 
@@ -312,7 +385,8 @@ router.post("/load-sample", async (_req, res) => {
       mlResult.products || [],
       mlResult.bundles || [],
       mlResult.schema_info || null,
-      "sample_retail_sales_60d.csv"
+      "sample_retail_sales_60d.csv",
+      csvBuffer.toString("utf-8")
     );
     const payload = await buildDashboardPayload();
 
@@ -565,7 +639,7 @@ router.get("/export-csv", async (_req, res) => {
       return res.status(404).json({ error: "No active CSV dataset to export." });
     }
 
-    const csvText = serializeProductsToCsv(products);
+    const csvText = intel?.raw_csv_text || serializeProductsToCsv(products);
     const rawName = (intel?.dataset_name || "updated_inventory.csv").replace(
       /[^a-zA-Z0-9._-]/g,
       "_"
@@ -622,6 +696,12 @@ router.post("/products", async (req, res) => {
       StoreIntelligence.findOne({ key: "latest" }).lean(),
     ]);
 
+    if (!existingProducts.length) {
+      return res.status(400).json({
+        error: "No existing CSV file is loaded. Please upload a CSV file first.",
+      });
+    }
+
     if (
       existingProducts.some(
         (p) => p.product_id.toLowerCase() === productId.toLowerCase()
@@ -633,9 +713,10 @@ router.post("/products", async (req, res) => {
     }
 
     const oldBatchId = intel?.batch_id || null;
-    const datasetName = intel?.dataset_name || "custom_inventory.csv";
+    const datasetName = intel?.dataset_name || "uploaded.csv";
+    const baseCsvText = intel?.raw_csv_text || serializeProductsToCsv(existingProducts);
 
-    // Determine end date from active CSV (or yesterday if creating a brand-new CSV)
+    // Determine end date from active CSV
     const lastHistDates = existingProducts
       .map(
         (p) =>
@@ -648,32 +729,29 @@ router.post("/products", async (req, res) => {
       new Date(Date.now() - 86400000).toISOString().slice(0, 10);
     const endDate = new Date(`${endDateStr}T00:00:00Z`);
 
-    // Build realistic daily history rows for the new product
-    const newProductHist = [];
+    // Build daily rows for the new product and append directly onto the existing CSV text
+    const newProductRows = [];
     for (let offset = historyDays - 1; offset >= 0; offset -= 1) {
       const dt = new Date(endDate.getTime() - offset * 86400000);
       const dayOfWeek = dt.getUTCDay();
       const isWeekend = dayOfWeek === 5 || dayOfWeek === 6 || dayOfWeek === 0;
       const multiplier = isWeekend ? 1.15 : 0.94;
       const units = Math.max(0, Math.round(avgDailySales * multiplier));
-      newProductHist.push({
+      newProductRows.push({
         date: dt.toISOString().slice(0, 10),
+        product_id: productId,
+        product_name: productName,
         units_sold: units,
+        price: Number(price.toFixed(2)),
+        current_stock: currentStock,
       });
     }
 
-    const combinedForCsv = [
-      ...existingProducts,
-      {
-        product_id: productId,
-        product_name: productName,
-        price: Number(price.toFixed(2)),
-        current_stock: currentStock,
-        historical_series: newProductHist,
-      },
-    ];
-
-    const updatedCsvText = serializeProductsToCsv(combinedForCsv);
+    const updatedCsvText = appendProductRowsToExistingCsv(
+      baseCsvText,
+      intel?.schema_info?.mapped_columns || {},
+      newProductRows
+    );
     const mlResult = await forwardCsvBufferToMl(
       Buffer.from(updatedCsvText, "utf-8"),
       datasetName,
@@ -684,7 +762,8 @@ router.post("/products", async (req, res) => {
       mlResult.products || [],
       mlResult.bundles || [],
       mlResult.schema_info || null,
-      datasetName
+      datasetName,
+      updatedCsvText
     );
 
     const newBatchId = computeDatasetBatchId(mlResult.products || []);
