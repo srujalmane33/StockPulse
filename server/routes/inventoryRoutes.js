@@ -11,6 +11,7 @@ import { ProductForecast } from "../models/ProductForecast.js";
 import { PosTransaction } from "../models/PosTransaction.js";
 import { PurchaseOrder } from "../models/PurchaseOrder.js";
 import { StoreIntelligence } from "../models/StoreIntelligence.js";
+import { DatasetSession } from "../models/DatasetSession.js";
 import {
   computeSummary,
   recalculateProductMetrics,
@@ -319,6 +320,72 @@ router.get("/sample-csv", async (_req, res) => {
   }
 });
 
+async function processIncomingCsv(csvBuffer, filename, leadTimeDays = 3) {
+  const rawFileHash = createHash("sha256").update(csvBuffer).digest("hex");
+  let workingText = csvBuffer.toString("utf-8");
+
+  let mlResult = await forwardCsvBufferToMl(csvBuffer, filename, leadTimeDays);
+  const uploadedBatchId = computeDatasetBatchId(mlResult.products || []);
+
+  // Check if this CSV previously had products added in-app
+  const session = await DatasetSession.findOne({
+    known_hashes: { $in: [rawFileHash, uploadedBatchId] },
+  }).lean();
+
+  let restoredAddedCount = 0;
+  if (session?.added_products?.length) {
+    const existingIds = new Set(
+      (mlResult.products || []).map((p) => p.product_id.toLowerCase())
+    );
+    const missingProducts = session.added_products.filter(
+      (ap) => !existingIds.has(String(ap.product_id).toLowerCase())
+    );
+    if (missingProducts.length > 0) {
+      const missingRows = missingProducts.flatMap((ap) => ap.rows || []);
+      if (missingRows.length > 0) {
+        workingText = appendProductRowsToExistingCsv(
+          workingText,
+          mlResult.schema_info?.mapped_columns || {},
+          missingRows
+        );
+        mlResult = await forwardCsvBufferToMl(
+          Buffer.from(workingText, "utf-8"),
+          filename,
+          leadTimeDays
+        );
+        restoredAddedCount = missingProducts.length;
+      }
+    }
+  }
+
+  const finalBatchId = computeDatasetBatchId(mlResult.products || []);
+  await DatasetSession.findOneAndUpdate(
+    {
+      known_hashes: { $in: [rawFileHash, uploadedBatchId, finalBatchId] },
+    },
+    {
+      $set: {
+        current_batch_id: finalBatchId,
+        dataset_name: filename,
+      },
+      $addToSet: {
+        known_hashes: { $each: [rawFileHash, uploadedBatchId, finalBatchId] },
+      },
+    },
+    { upsert: true, new: true }
+  );
+
+  await persistForecastBatch(
+    mlResult.products || [],
+    mlResult.bundles || [],
+    mlResult.schema_info || null,
+    filename,
+    workingText
+  );
+
+  return { mlResult, restoredAddedCount };
+}
+
 // POST /api/inventory/upload-csv — forward in-memory CSV to Python ML, persist to MongoDB
 router.post("/upload-csv", upload.single("file"), async (req, res) => {
   try {
@@ -327,23 +394,22 @@ router.post("/upload-csv", upload.single("file"), async (req, res) => {
     }
 
     const leadTimeDays = req.query.lead_time_days || 3;
-    const mlResult = await forwardCsvBufferToMl(
+    const { mlResult, restoredAddedCount } = await processIncomingCsv(
       req.file.buffer,
-      req.file.originalname,
-      leadTimeDays
-    );
-
-    await persistForecastBatch(
-      mlResult.products || [],
-      mlResult.bundles || [],
-      mlResult.schema_info || null,
       req.file.originalname || "uploaded.csv",
-      req.file.buffer.toString("utf-8")
+      leadTimeDays
     );
     const payload = await buildDashboardPayload();
 
     const warnings = mlResult.schema_info?.warnings || [];
-    const suffix = warnings.length > 0 ? ` (${warnings[0]})` : "";
+    const notes = [];
+    if (restoredAddedCount > 0) {
+      notes.push(`restored ${restoredAddedCount} previously added product(s)`);
+    }
+    if (warnings.length > 0) {
+      notes.push(warnings[0]);
+    }
+    const suffix = notes.length > 0 ? ` (${notes.join("; ")})` : "";
 
     res.json({
       message: `Forecasted ${payload.products.length} products successfully.${suffix}`,
@@ -375,23 +441,20 @@ router.post("/load-sample", async (_req, res) => {
       csvBuffer = await fs.readFile(localPath);
     }
 
-    const mlResult = await forwardCsvBufferToMl(
+    const { restoredAddedCount } = await processIncomingCsv(
       csvBuffer,
       "sample_retail_sales_60d.csv",
       3
     );
-
-    await persistForecastBatch(
-      mlResult.products || [],
-      mlResult.bundles || [],
-      mlResult.schema_info || null,
-      "sample_retail_sales_60d.csv",
-      csvBuffer.toString("utf-8")
-    );
     const payload = await buildDashboardPayload();
 
+    const suffix =
+      restoredAddedCount > 0
+        ? ` (restored ${restoredAddedCount} previously added product(s))`
+        : "";
+
     res.json({
-      message: `Loaded sample dataset (${payload.products.length} products forecasted).`,
+      message: `Loaded sample dataset (${payload.products.length} products forecasted).${suffix}`,
       ...payload,
     });
   } catch (error) {
@@ -767,6 +830,30 @@ router.post("/products", async (req, res) => {
     );
 
     const newBatchId = computeDatasetBatchId(mlResult.products || []);
+
+    await DatasetSession.findOneAndUpdate(
+      {
+        known_hashes: { $in: [oldBatchId, newBatchId].filter(Boolean) },
+      },
+      {
+        $set: {
+          current_batch_id: newBatchId,
+          dataset_name: datasetName,
+        },
+        $addToSet: {
+          known_hashes: { $each: [oldBatchId, newBatchId].filter(Boolean) },
+        },
+        $push: {
+          added_products: {
+            product_id: productId,
+            product_name: productName,
+            rows: newProductRows,
+          },
+        },
+      },
+      { upsert: true, new: true }
+    );
+
     if (oldBatchId && newBatchId && oldBatchId !== newBatchId) {
       await Promise.all([
         PosTransaction.updateMany(
