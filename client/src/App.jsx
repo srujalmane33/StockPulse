@@ -274,6 +274,7 @@ export default function App() {
           <RopMarkdownTab
             products={products}
             bundles={bundles}
+            datasetName={datasetName}
             purchaseOrders={purchaseOrders}
             onOpenPoModal={setPoModalProduct}
             onApplyMarkdown={handleApplyMarkdown}

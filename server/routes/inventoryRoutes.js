@@ -129,7 +129,12 @@ async function buildDashboardPayload() {
           .limit(20)
           .lean()
       : Promise.resolve([]),
-    PurchaseOrder.find().sort({ createdAt: -1 }).limit(20).lean(),
+    activeBatchId
+      ? PurchaseOrder.find({ batch_id: activeBatchId })
+          .sort({ createdAt: -1 })
+          .limit(20)
+          .lean()
+      : Promise.resolve([]),
   ]);
 
   const bundles = intel?.bundles || [];
@@ -383,11 +388,17 @@ router.post("/purchase-orders", async (req, res) => {
       return res.status(404).json({ error: "Product not found." });
     }
 
+    const intel = await StoreIntelligence.findOne({ key: "latest" }).lean();
+    const activeBatchId = intel?.batch_id || "default-batch";
+    const activeDatasetName = intel?.dataset_name || "";
+
     const poNumber = `PO-${Date.now().toString().slice(-6)}`;
     // Assume wholesale unit cost is ~65% of retail price
     const unitCost = Number((product.price * 0.65).toFixed(2));
 
     const po = await PurchaseOrder.create({
+      batch_id: activeBatchId,
+      dataset_name: activeDatasetName,
       po_number: poNumber,
       product_id: product.product_id,
       product_name: product.product_name,
