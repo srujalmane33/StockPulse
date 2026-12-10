@@ -4,7 +4,7 @@ import axios from "axios";
 import FormData from "form-data";
 import fs from "fs/promises";
 import path from "path";
-import { randomUUID } from "crypto";
+import { createHash } from "crypto";
 import { fileURLToPath } from "url";
 
 import { ProductForecast } from "../models/ProductForecast.js";
@@ -84,13 +84,28 @@ function formatMlError(error) {
   return `Failed to reach ML service (${host}): ${code}`;
 }
 
+function computeDatasetBatchId(products = []) {
+  const signature = products
+    .map((p) => {
+      const hist = (p.historical_series || [])
+        .map((pt) => `${pt.date}:${pt.units_sold}`)
+        .join(",");
+      return `${p.product_id}=[${hist}]`;
+    })
+    .sort()
+    .join("|");
+  return createHash("sha256")
+    .update(signature || "empty-dataset")
+    .digest("hex");
+}
+
 async function persistForecastBatch(
   products,
   bundles = [],
   schemaInfo = null,
   datasetName = "uploaded.csv"
 ) {
-  const batchId = randomUUID();
+  const batchId = computeDatasetBatchId(products);
   await ProductForecast.deleteMany({});
   if (products.length > 0) {
     await ProductForecast.insertMany(products);
