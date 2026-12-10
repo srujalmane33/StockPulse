@@ -21,6 +21,8 @@ const bundleSchema = new mongoose.Schema(
 const storeIntelligenceSchema = new mongoose.Schema(
   {
     key: { type: String, default: "latest", unique: true },
+    batch_id: { type: String, default: "" },
+    dataset_name: { type: String, default: "" },
     bundles: { type: [bundleSchema], default: [] },
     schema_info: {
       mapped_columns: { type: mongoose.Schema.Types.Mixed, default: {} },

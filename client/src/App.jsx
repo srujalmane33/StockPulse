@@ -32,6 +32,7 @@ export default function App() {
   const [products, setProducts] = useState([]);
   const [bundles, setBundles] = useState([]);
   const [briefing, setBriefing] = useState(null);
+  const [datasetName, setDatasetName] = useState(null);
   const [recentTransactions, setRecentTransactions] = useState([]);
   const [purchaseOrders, setPurchaseOrders] = useState([]);
   const [selectedProductId, setSelectedProductId] = useState(null);
@@ -57,6 +58,7 @@ export default function App() {
     setProducts(list);
     setBundles(data.bundles || []);
     setBriefing(data.briefing || null);
+    setDatasetName(data.datasetName || null);
     if (data.recentTransactions) {
       setRecentTransactions(data.recentTransactions);
     }
@@ -280,6 +282,7 @@ export default function App() {
         ) : (
           <PosSimulatorTab
             products={products}
+            datasetName={datasetName}
             recentTransactions={recentTransactions}
             posAlerts={posAlerts}
             onCheckout={handlePosCheckout}

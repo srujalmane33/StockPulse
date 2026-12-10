@@ -4,6 +4,7 @@ import axios from "axios";
 import FormData from "form-data";
 import fs from "fs/promises";
 import path from "path";
+import { randomUUID } from "crypto";
 import { fileURLToPath } from "url";
 
 import { ProductForecast } from "../models/ProductForecast.js";
@@ -83,7 +84,13 @@ function formatMlError(error) {
   return `Failed to reach ML service (${host}): ${code}`;
 }
 
-async function persistForecastBatch(products, bundles = [], schemaInfo = null) {
+async function persistForecastBatch(
+  products,
+  bundles = [],
+  schemaInfo = null,
+  datasetName = "uploaded.csv"
+) {
+  const batchId = randomUUID();
   await ProductForecast.deleteMany({});
   if (products.length > 0) {
     await ProductForecast.insertMany(products);
@@ -92,6 +99,8 @@ async function persistForecastBatch(products, bundles = [], schemaInfo = null) {
     { key: "latest" },
     {
       key: "latest",
+      batch_id: batchId,
+      dataset_name: datasetName,
       bundles: bundles || [],
       schema_info: schemaInfo || { mapped_columns: {}, warnings: [] },
     },
@@ -107,15 +116,21 @@ async function persistForecastBatch(products, bundles = [], schemaInfo = null) {
 }
 
 async function buildDashboardPayload() {
-  const [products, recentTransactions, purchaseOrders, intel] =
-    await Promise.all([
-      ProductForecast.find()
-        .sort({ days_until_stockout: 1, predicted_14d_demand: -1 })
-        .lean(),
-      PosTransaction.find().sort({ createdAt: -1 }).limit(20).lean(),
-      PurchaseOrder.find().sort({ createdAt: -1 }).limit(20).lean(),
-      StoreIntelligence.findOne({ key: "latest" }).lean(),
-    ]);
+  const intel = await StoreIntelligence.findOne({ key: "latest" }).lean();
+  const activeBatchId = intel?.batch_id;
+
+  const [products, recentTransactions, purchaseOrders] = await Promise.all([
+    ProductForecast.find()
+      .sort({ days_until_stockout: 1, predicted_14d_demand: -1 })
+      .lean(),
+    activeBatchId
+      ? PosTransaction.find({ batch_id: activeBatchId })
+          .sort({ createdAt: -1 })
+          .limit(20)
+          .lean()
+      : Promise.resolve([]),
+    PurchaseOrder.find().sort({ createdAt: -1 }).limit(20).lean(),
+  ]);
 
   const bundles = intel?.bundles || [];
   const summary = computeSummary(products, bundles);
@@ -126,6 +141,7 @@ async function buildDashboardPayload() {
     products,
     bundles,
     briefing,
+    datasetName: intel?.dataset_name || null,
     schemaInfo: intel?.schema_info || null,
     recentTransactions,
     purchaseOrders,
@@ -189,7 +205,8 @@ router.post("/upload-csv", upload.single("file"), async (req, res) => {
     await persistForecastBatch(
       mlResult.products || [],
       mlResult.bundles || [],
-      mlResult.schema_info || null
+      mlResult.schema_info || null,
+      req.file.originalname || "uploaded.csv"
     );
     const payload = await buildDashboardPayload();
 
@@ -235,7 +252,8 @@ router.post("/load-sample", async (_req, res) => {
     await persistForecastBatch(
       mlResult.products || [],
       mlResult.bundles || [],
-      mlResult.schema_info || null
+      mlResult.schema_info || null,
+      "sample_retail_sales_60d.csv"
     );
     const payload = await buildDashboardPayload();
 
@@ -269,6 +287,10 @@ router.post("/pos-checkout", async (req, res) => {
         .json({ error: "Provide at least one product and positive quantity." });
     }
 
+    const intel = await StoreIntelligence.findOne({ key: "latest" }).lean();
+    const activeBatchId = intel?.batch_id || "default-batch";
+    const activeDatasetName = intel?.dataset_name || "";
+
     const transactions = [];
     const alerts = [];
 
@@ -296,6 +318,8 @@ router.post("/pos-checkout", async (req, res) => {
       await product.save();
 
       const tx = await PosTransaction.create({
+        batch_id: activeBatchId,
+        dataset_name: activeDatasetName,
         product_id: product.product_id,
         product_name: product.product_name,
         quantity: qty,
