@@ -2,6 +2,7 @@ import { useCallback, useEffect, useState } from "react";
 import { AlertCircle, Bot, CheckCircle2, X } from "lucide-react";
 import {
   API_BASE_URL,
+  addProductToCsv,
   applyMarkdown,
   createPurchaseOrder,
   fetchInventory,
@@ -18,6 +19,7 @@ import InventoryTable from "./components/InventoryTable";
 import PurchaseOrderModal from "./components/PurchaseOrderModal";
 import RopMarkdownTab from "./components/RopMarkdownTab";
 import PosSimulatorTab from "./components/PosSimulatorTab";
+import AddProductTab from "./components/AddProductTab";
 import SkeletonDashboard from "./components/SkeletonDashboard";
 import AiCopilotDrawer from "./components/AiCopilotDrawer";
 
@@ -41,6 +43,7 @@ export default function App() {
   const [submittingPo, setSubmittingPo] = useState(false);
   const [applyingMarkdownId, setApplyingMarkdownId] = useState(null);
   const [checkingOut, setCheckingOut] = useState(false);
+  const [addingProduct, setAddingProduct] = useState(false);
   const [posAlerts, setPosAlerts] = useState([]);
 
   const [toast, setToast] = useState(null);
@@ -186,6 +189,27 @@ export default function App() {
     }
   };
 
+  const handleAddProduct = async (productPayload) => {
+    setAddingProduct(true);
+    try {
+      const data = await addProductToCsv(productPayload);
+      syncInventoryState(data);
+      if (data.addedProduct?.product_id) {
+        setSelectedProductId(data.addedProduct.product_id);
+      }
+      showToast("success", data.message || "Product added to active CSV.");
+      return true;
+    } catch (err) {
+      showToast(
+        "error",
+        err?.response?.data?.error || "Failed to add product to CSV."
+      );
+      return false;
+    } finally {
+      setAddingProduct(false);
+    }
+  };
+
   const hasData = products.length > 0;
 
   return (
@@ -251,6 +275,17 @@ export default function App() {
 
         {loading || uploading ? (
           <SkeletonDashboard isProcessing={uploading} />
+        ) : activeTab === "add-product" ? (
+          <AddProductTab
+            products={products}
+            datasetName={datasetName}
+            onAddProduct={handleAddProduct}
+            addingProduct={addingProduct}
+            onViewProductChart={(id) => {
+              setSelectedProductId(id);
+              setActiveTab("dashboard");
+            }}
+          />
         ) : !hasData ? null : activeTab === "dashboard" ? (
           <>
             <AiBriefingBanner

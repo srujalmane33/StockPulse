@@ -84,6 +84,45 @@ function formatMlError(error) {
   return `Failed to reach ML service (${host}): ${code}`;
 }
 
+function csvCell(value) {
+  const str = String(value ?? "");
+  if (str.includes(",") || str.includes('"') || str.includes("\n")) {
+    return `"${str.replace(/"/g, '""')}"`;
+  }
+  return str;
+}
+
+function serializeProductsToCsv(products = []) {
+  const rows = [];
+  for (const prod of products) {
+    const hist = Array.isArray(prod.historical_series)
+      ? prod.historical_series
+      : [];
+    for (const pt of hist) {
+      rows.push({
+        date: pt.date,
+        product_id: prod.product_id,
+        product_name: prod.product_name,
+        units_sold: pt.units_sold,
+        price: prod.price,
+        current_stock: prod.current_stock,
+      });
+    }
+  }
+  rows.sort(
+    (a, b) =>
+      a.date.localeCompare(b.date) || a.product_id.localeCompare(b.product_id)
+  );
+  const header = "date,product_id,product_name,units_sold,price,current_stock";
+  const lines = rows.map(
+    (r) =>
+      `${csvCell(r.date)},${csvCell(r.product_id)},${csvCell(
+        r.product_name
+      )},${r.units_sold},${r.price},${r.current_stock}`
+  );
+  return [header, ...lines].join("\n");
+}
+
 function computeDatasetBatchId(products = []) {
   const signature = products
     .map((p) => {
@@ -511,6 +550,170 @@ router.post("/ai-copilot", async (req, res) => {
   } catch (error) {
     console.error("AI Copilot error:", error);
     res.status(500).json({ error: "AI Copilot could not process your request." });
+  }
+});
+
+// GET /api/inventory/export-csv — download active catalog (with added products & updated stock) as CSV
+router.get("/export-csv", async (_req, res) => {
+  try {
+    const [products, intel] = await Promise.all([
+      ProductForecast.find().lean(),
+      StoreIntelligence.findOne({ key: "latest" }).lean(),
+    ]);
+
+    if (!products.length) {
+      return res.status(404).json({ error: "No active CSV dataset to export." });
+    }
+
+    const csvText = serializeProductsToCsv(products);
+    const rawName = (intel?.dataset_name || "updated_inventory.csv").replace(
+      /[^a-zA-Z0-9._-]/g,
+      "_"
+    );
+    const filename = rawName.toLowerCase().endsWith(".csv")
+      ? rawName
+      : `${rawName}.csv`;
+
+    res.setHeader("Content-Type", "text/csv");
+    res.setHeader("Content-Disposition", `attachment; filename="${filename}"`);
+    res.send(csvText);
+  } catch (error) {
+    console.error("Export CSV error:", error);
+    res.status(500).json({ error: "Failed to export CSV." });
+  }
+});
+
+// POST /api/inventory/products — append a new product into the active CSV, re-run ML, and persist
+router.post("/products", async (req, res) => {
+  try {
+    const productId = String(req.body?.product_id || "").trim();
+    const productName = String(req.body?.product_name || "").trim();
+    const price = Number(req.body?.price);
+    const currentStock = Math.floor(Number(req.body?.current_stock));
+    const avgDailySales = Number(req.body?.avg_daily_sales ?? 0);
+    const historyDays = Math.min(
+      60,
+      Math.max(3, Math.floor(Number(req.body?.history_days || 14)))
+    );
+
+    if (!productId || !productName) {
+      return res
+        .status(400)
+        .json({ error: "Product ID and Product Name are required." });
+    }
+    if (!Number.isFinite(price) || price < 0) {
+      return res
+        .status(400)
+        .json({ error: "Price must be a valid non-negative number." });
+    }
+    if (!Number.isFinite(currentStock) || currentStock < 0) {
+      return res
+        .status(400)
+        .json({ error: "Current stock must be a non-negative integer." });
+    }
+    if (!Number.isFinite(avgDailySales) || avgDailySales < 0) {
+      return res
+        .status(400)
+        .json({ error: "Estimated daily sales must be 0 or greater." });
+    }
+
+    const [existingProducts, intel] = await Promise.all([
+      ProductForecast.find().lean(),
+      StoreIntelligence.findOne({ key: "latest" }).lean(),
+    ]);
+
+    if (
+      existingProducts.some(
+        (p) => p.product_id.toLowerCase() === productId.toLowerCase()
+      )
+    ) {
+      return res.status(400).json({
+        error: `Product ${productId} already exists in the active CSV dataset.`,
+      });
+    }
+
+    const oldBatchId = intel?.batch_id || null;
+    const datasetName = intel?.dataset_name || "custom_inventory.csv";
+
+    // Determine end date from active CSV (or yesterday if creating a brand-new CSV)
+    const lastHistDates = existingProducts
+      .map(
+        (p) =>
+          p.historical_series?.[p.historical_series.length - 1]?.date || null
+      )
+      .filter(Boolean)
+      .sort();
+    const endDateStr =
+      lastHistDates[lastHistDates.length - 1] ||
+      new Date(Date.now() - 86400000).toISOString().slice(0, 10);
+    const endDate = new Date(`${endDateStr}T00:00:00Z`);
+
+    // Build realistic daily history rows for the new product
+    const newProductHist = [];
+    for (let offset = historyDays - 1; offset >= 0; offset -= 1) {
+      const dt = new Date(endDate.getTime() - offset * 86400000);
+      const dayOfWeek = dt.getUTCDay();
+      const isWeekend = dayOfWeek === 5 || dayOfWeek === 6 || dayOfWeek === 0;
+      const multiplier = isWeekend ? 1.15 : 0.94;
+      const units = Math.max(0, Math.round(avgDailySales * multiplier));
+      newProductHist.push({
+        date: dt.toISOString().slice(0, 10),
+        units_sold: units,
+      });
+    }
+
+    const combinedForCsv = [
+      ...existingProducts,
+      {
+        product_id: productId,
+        product_name: productName,
+        price: Number(price.toFixed(2)),
+        current_stock: currentStock,
+        historical_series: newProductHist,
+      },
+    ];
+
+    const updatedCsvText = serializeProductsToCsv(combinedForCsv);
+    const mlResult = await forwardCsvBufferToMl(
+      Buffer.from(updatedCsvText, "utf-8"),
+      datasetName,
+      3
+    );
+
+    await persistForecastBatch(
+      mlResult.products || [],
+      mlResult.bundles || [],
+      mlResult.schema_info || null,
+      datasetName
+    );
+
+    const newBatchId = computeDatasetBatchId(mlResult.products || []);
+    if (oldBatchId && newBatchId && oldBatchId !== newBatchId) {
+      await Promise.all([
+        PosTransaction.updateMany(
+          { batch_id: oldBatchId },
+          { $set: { batch_id: newBatchId, dataset_name: datasetName } }
+        ),
+        PurchaseOrder.updateMany(
+          { batch_id: oldBatchId },
+          { $set: { batch_id: newBatchId, dataset_name: datasetName } }
+        ),
+      ]);
+    }
+
+    const payload = await buildDashboardPayload();
+    const createdProduct =
+      payload.products.find((p) => p.product_id === productId) || null;
+
+    res.status(201).json({
+      message: `Added ${productName} (${productId}) to ${datasetName} and updated ML forecasts.`,
+      addedProduct: createdProduct,
+      ...payload,
+    });
+  } catch (error) {
+    const msg = formatMlError(error);
+    console.error("Add product to CSV failed:", msg);
+    res.status(502).json({ error: msg });
   }
 });
 

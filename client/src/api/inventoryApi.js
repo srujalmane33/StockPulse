@@ -61,3 +61,12 @@ export async function askAiCopilot(question) {
   const { data } = await api.post("/inventory/ai-copilot", { question });
   return data;
 }
+
+export async function addProductToCsv(payload) {
+  const { data } = await api.post("/inventory/products", payload);
+  return data;
+}
+
+export function getExportCsvUrl() {
+  return `${API_BASE_URL}/inventory/export-csv`;
+}

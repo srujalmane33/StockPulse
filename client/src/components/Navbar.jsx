@@ -4,6 +4,7 @@ import {
   Bot,
   Download,
   Loader2,
+  PackagePlus,
   ShoppingCart,
   Sliders,
   Sparkles,
@@ -15,6 +16,7 @@ const TABS = [
   { id: "dashboard", label: "Executive Dashboard", icon: BarChart3 },
   { id: "optimizer", label: "AI Segments, ROP & Markdowns", icon: Sliders },
   { id: "pos", label: "POS Billing Simulator", icon: ShoppingCart },
+  { id: "add-product", label: "Add Product & CSV", icon: PackagePlus },
 ];
 
 export default function Navbar({
