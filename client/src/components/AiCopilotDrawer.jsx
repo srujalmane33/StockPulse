@@ -12,6 +12,7 @@ import {
 import { askAiCopilot } from "../api/inventoryApi";
 
 const QUICK_PROMPTS = [
+  "Compare performance across all stores",
   "Top stockout risks & restock cost",
   "Draft supplier PO email for critical SKUs",
   "Show demand anomalies & viral spikes",
@@ -44,7 +45,7 @@ function FormattedMessage({ text }) {
   );
 }
 
-export default function AiCopilotDrawer({ open, onClose }) {
+export default function AiCopilotDrawer({ open, onClose, activeStoreId }) {
   const [messages, setMessages] = useState([
     {
       role: "assistant",
@@ -68,7 +69,7 @@ export default function AiCopilotDrawer({ open, onClose }) {
     setThinking(true);
 
     try {
-      const res = await askAiCopilot(q);
+      const res = await askAiCopilot(q, activeStoreId);
       setMessages((prev) => [
         ...prev,
         {

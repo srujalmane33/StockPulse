@@ -26,12 +26,33 @@ function suggestNextSku(products = []) {
 
 export default function AddProductTab({
   products,
+  stores = [],
+  activeStoreId,
   datasetName,
   onAddProduct,
   addingProduct,
   onViewProductChart,
 }) {
-  const [productId, setProductId] = useState(() => suggestNextSku(products));
+  const [targetStoreId, setTargetStoreId] = useState(
+    activeStoreId && activeStoreId !== "ALL"
+      ? activeStoreId
+      : stores[0]?.store_id || "store-downtown"
+  );
+
+  useEffect(() => {
+    if (activeStoreId && activeStoreId !== "ALL") {
+      setTargetStoreId(activeStoreId);
+    } else if (stores.length > 0 && !stores.some((s) => s.store_id === targetStoreId)) {
+      setTargetStoreId(stores[0].store_id);
+    }
+  }, [activeStoreId, stores, targetStoreId]);
+
+  const storeProducts = useMemo(() => {
+    if (!products?.length) return [];
+    return products.filter((p) => !p.store_id || p.store_id === targetStoreId);
+  }, [products, targetStoreId]);
+
+  const [productId, setProductId] = useState(() => suggestNextSku(storeProducts));
   const [productName, setProductName] = useState("");
   const [price, setPrice] = useState("12.99");
   const [currentStock, setCurrentStock] = useState("60");
@@ -41,12 +62,12 @@ export default function AddProductTab({
 
   useEffect(() => {
     setProductId((prev) => {
-      const exists = (products || []).some(
+      const exists = (storeProducts || []).some(
         (p) => p.product_id.toLowerCase() === prev.toLowerCase()
       );
-      return exists || !prev ? suggestNextSku(products) : prev;
+      return exists || !prev ? suggestNextSku(storeProducts) : prev;
     });
-  }, [products]);
+  }, [storeProducts]);
 
   const previewMetrics = useMemo(() => {
     const daily = Math.max(0, Number(avgDailySales) || 0);
@@ -69,26 +90,27 @@ export default function AddProductTab({
 
   const totalCsvRows = useMemo(
     () =>
-      (products || []).reduce(
+      (storeProducts || []).reduce(
         (sum, p) => sum + (p.historical_series?.length || 0),
         0
       ),
-    [products]
+    [storeProducts]
   );
 
   const sortedCatalog = useMemo(() => {
-    const list = [...(products || [])];
+    const list = [...(storeProducts || [])];
     return list.sort((a, b) => {
       const aNew = recentlyAddedIds.includes(a.product_id) ? 1 : 0;
       const bNew = recentlyAddedIds.includes(b.product_id) ? 1 : 0;
       return bNew - aNew;
     });
-  }, [products, recentlyAddedIds]);
+  }, [storeProducts, recentlyAddedIds]);
 
   const handleSubmit = async (e) => {
     e.preventDefault();
     const addedId = productId.trim();
     const ok = await onAddProduct({
+      store_id: targetStoreId,
       product_id: addedId,
       product_name: productName.trim(),
       price: Number(price),
@@ -102,14 +124,14 @@ export default function AddProductTab({
     }
   };
 
-  const activeFileLabel = datasetName || "uploaded.csv";
+  const activeFileLabel = datasetName || `${targetStoreId}.csv`;
 
-  if (!products?.length) {
+  if (!storeProducts?.length) {
     return (
       <div className="rounded-2xl border border-dashed border-slate-300 bg-white p-10 text-center shadow-sm">
         <FileSpreadsheet className="mx-auto h-10 w-10 text-slate-400" />
         <h3 className="mt-3 text-base font-semibold text-slate-900">
-          No Existing CSV Loaded
+          No Existing CSV Loaded for This Store
         </h3>
         <p className="mt-1 text-xs text-slate-500">
           Please upload an existing CSV file (or click{" "}
@@ -146,6 +168,24 @@ export default function AddProductTab({
         </div>
 
         <form onSubmit={handleSubmit} className="space-y-4">
+          {stores.length > 1 && (
+            <div>
+              <label className="mb-1 block text-xs font-semibold text-slate-700">
+                Target Store
+              </label>
+              <select
+                value={targetStoreId}
+                onChange={(e) => setTargetStoreId(e.target.value)}
+                className="w-full rounded-xl border border-slate-300 bg-slate-50 px-3.5 py-2 text-sm font-medium text-slate-900 focus:border-indigo-500 focus:outline-none"
+              >
+                {stores.map((s) => (
+                  <option key={s.store_id} value={s.store_id}>
+                    {s.name} ({s.location})
+                  </option>
+                ))}
+              </select>
+            </div>
+          )}
           <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
             <div>
               <label className="mb-1 block text-xs font-semibold text-slate-700">
@@ -332,7 +372,7 @@ export default function AddProductTab({
             <div>
               <span className="text-slate-500">Total Products</span>
               <p className="text-base font-bold text-slate-900">
-                {products?.length || 0} SKUs
+                {storeProducts?.length || 0} SKUs
               </p>
             </div>
             <div>
@@ -344,10 +384,10 @@ export default function AddProductTab({
           </div>
 
           <a
-            href={getExportCsvUrl()}
+            href={getExportCsvUrl(activeStoreId === "ALL" ? "ALL" : targetStoreId)}
             download={activeFileLabel}
             className={`mt-4 inline-flex w-full items-center justify-center gap-2 rounded-xl px-4 py-2.5 text-xs font-semibold transition ${
-              products?.length
+              storeProducts?.length
                 ? "bg-slate-900 text-white hover:bg-slate-800"
                 : "pointer-events-none bg-slate-100 text-slate-400"
             }`}
@@ -403,7 +443,11 @@ export default function AddProductTab({
                     </div>
                     <button
                       type="button"
-                      onClick={() => onViewProductChart(item.product_id)}
+                      onClick={() =>
+                        onViewProductChart(
+                          `${item.store_id || targetStoreId}::${item.product_id}`
+                        )
+                      }
                       className="inline-flex shrink-0 items-center gap-1 rounded-lg border border-slate-200 bg-white px-2 py-1 text-[11px] font-medium text-slate-700 hover:bg-slate-50"
                     >
                       <LineChart className="h-3 w-3 text-indigo-600" />

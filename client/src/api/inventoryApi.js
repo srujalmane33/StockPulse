@@ -10,19 +10,37 @@ export const API_BASE_URL = resolveApiBaseUrl();
 
 const api = axios.create({
   baseURL: API_BASE_URL,
-  timeout: 90000,
+  timeout: 110000,
 });
 
-export async function fetchInventory() {
-  const { data } = await api.get("/inventory");
+export async function fetchInventory(storeId = null) {
+  const params = storeId ? { store_id: storeId } : {};
+  const { data } = await api.get("/inventory", { params });
   return data;
 }
 
-export async function uploadSalesCsv(file, leadTimeDays = 3) {
+export async function createStore(payload) {
+  const { data } = await api.post("/inventory/stores", payload);
+  return data;
+}
+
+export async function deleteStore(storeId) {
+  const { data } = await api.delete(
+    `/inventory/stores/${encodeURIComponent(storeId)}`
+  );
+  return data;
+}
+
+export async function uploadSalesCsv(file, leadTimeDays = 3, storeId = null) {
   const formData = new FormData();
   formData.append("file", file);
+  const query = new URLSearchParams({
+    lead_time_days: String(leadTimeDays),
+  });
+  if (storeId) query.set("store_id", storeId);
+
   const { data } = await api.post(
-    `/inventory/upload-csv?lead_time_days=${leadTimeDays}`,
+    `/inventory/upload-csv?${query.toString()}`,
     formData,
     {
       headers: { "Content-Type": "multipart/form-data" },
@@ -31,8 +49,11 @@ export async function uploadSalesCsv(file, leadTimeDays = 3) {
   return data;
 }
 
-export async function loadSampleDataset() {
-  const { data } = await api.post("/inventory/load-sample");
+export async function loadSampleDataset(storeId = null, network = false) {
+  const { data } = await api.post("/inventory/load-sample", {
+    store_id: storeId,
+    network,
+  });
   return data;
 }
 
@@ -40,8 +61,16 @@ export function getSampleCsvDownloadUrl() {
   return `${API_BASE_URL}/inventory/sample-csv`;
 }
 
-export async function submitPosCheckout(items) {
-  const { data } = await api.post("/inventory/pos-checkout", { items });
+export async function submitPosCheckout(
+  items,
+  storeId = null,
+  returnStoreId = null
+) {
+  const { data } = await api.post("/inventory/pos-checkout", {
+    items,
+    store_id: storeId,
+    return_store_id: returnStoreId,
+  });
   return data;
 }
 
@@ -50,15 +79,26 @@ export async function createPurchaseOrder(payload) {
   return data;
 }
 
-export async function applyMarkdown(productId) {
+export async function applyMarkdown(
+  productId,
+  storeId = null,
+  returnStoreId = null
+) {
   const { data } = await api.patch(
-    `/inventory/products/${encodeURIComponent(productId)}/apply-markdown`
+    `/inventory/products/${encodeURIComponent(productId)}/apply-markdown`,
+    {
+      store_id: storeId,
+      return_store_id: returnStoreId,
+    }
   );
   return data;
 }
 
-export async function askAiCopilot(question) {
-  const { data } = await api.post("/inventory/ai-copilot", { question });
+export async function askAiCopilot(question, storeId = null) {
+  const { data } = await api.post("/inventory/ai-copilot", {
+    question,
+    store_id: storeId,
+  });
   return data;
 }
 
@@ -67,6 +107,7 @@ export async function addProductToCsv(payload) {
   return data;
 }
 
-export function getExportCsvUrl() {
-  return `${API_BASE_URL}/inventory/export-csv`;
+export function getExportCsvUrl(storeId = null) {
+  const q = storeId ? `?store_id=${encodeURIComponent(storeId)}` : "";
+  return `${API_BASE_URL}/inventory/export-csv${q}`;
 }

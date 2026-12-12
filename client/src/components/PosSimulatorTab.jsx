@@ -22,9 +22,12 @@ export default function PosSimulatorTab({
   posAlerts,
   onCheckout,
   checkingOut,
+  showStoreBadge = false,
 }) {
   const [search, setSearch] = useState("");
   const [cart, setCart] = useState([]);
+
+  const getCartKey = (item) => `${item.store_id || "default"}::${item.product_id}`;
 
   const filteredProducts = useMemo(() => {
     const q = search.trim().toLowerCase();
@@ -32,18 +35,20 @@ export default function PosSimulatorTab({
       (p) =>
         !q ||
         p.product_name.toLowerCase().includes(q) ||
-        p.product_id.toLowerCase().includes(q)
+        p.product_id.toLowerCase().includes(q) ||
+        (p.store_name || "").toLowerCase().includes(q)
     );
   }, [products, search]);
 
   const addToCart = (product) => {
     if (product.current_stock <= 0) return;
+    const pKey = getCartKey(product);
     setCart((prev) => {
-      const existing = prev.find((i) => i.product_id === product.product_id);
+      const existing = prev.find((i) => i.cartKey === pKey);
       if (existing) {
         if (existing.quantity >= product.current_stock) return prev;
         return prev.map((i) =>
-          i.product_id === product.product_id
+          i.cartKey === pKey
             ? { ...i, quantity: i.quantity + 1 }
             : i
         );
@@ -51,6 +56,9 @@ export default function PosSimulatorTab({
       return [
         ...prev,
         {
+          cartKey: pKey,
+          store_id: product.store_id,
+          store_name: product.store_name,
           product_id: product.product_id,
           product_name: product.product_name,
           price: product.price,
@@ -61,11 +69,11 @@ export default function PosSimulatorTab({
     });
   };
 
-  const updateCartQty = (productId, delta) => {
+  const updateCartQty = (cartKey, delta) => {
     setCart((prev) =>
       prev
         .map((item) => {
-          if (item.product_id !== productId) return item;
+          if (item.cartKey !== cartKey) return item;
           const nextQty = Math.min(item.maxStock, item.quantity + delta);
           return { ...item, quantity: nextQty };
         })
@@ -73,19 +81,19 @@ export default function PosSimulatorTab({
     );
   };
 
-  const setExactQty = (productId, rawVal) => {
+  const setExactQty = (cartKey, rawVal) => {
     const num = Math.max(1, Number(rawVal) || 1);
     setCart((prev) =>
       prev.map((item) =>
-        item.product_id === productId
+        item.cartKey === cartKey
           ? { ...item, quantity: Math.min(item.maxStock, num) }
           : item
       )
     );
   };
 
-  const removeFromCart = (productId) => {
-    setCart((prev) => prev.filter((i) => i.product_id !== productId));
+  const removeFromCart = (cartKey) => {
+    setCart((prev) => prev.filter((i) => i.cartKey !== cartKey));
   };
 
   const cartTotal = useMemo(
@@ -97,6 +105,7 @@ export default function PosSimulatorTab({
   const handleCheckout = async () => {
     if (cart.length === 0) return;
     const payload = cart.map((i) => ({
+      store_id: i.store_id,
       product_id: i.product_id,
       quantity: i.quantity,
     }));
@@ -155,9 +164,10 @@ export default function PosSimulatorTab({
           <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-3">
             {filteredProducts.map((product) => {
               const outOfStock = product.current_stock <= 0;
+              const pKey = getCartKey(product);
               return (
                 <button
-                  key={product.product_id}
+                  key={pKey}
                   type="button"
                   disabled={outOfStock}
                   onClick={() => addToCart(product)}
@@ -183,6 +193,11 @@ export default function PosSimulatorTab({
                     <p className="mt-1 line-clamp-2 text-xs font-semibold text-slate-900">
                       {product.product_name}
                     </p>
+                    {showStoreBadge && product.store_name && (
+                      <p className="mt-1 text-[10px] font-medium text-indigo-600">
+                        {product.store_name}
+                      </p>
+                    )}
                   </div>
 
                   <div className="mt-3 flex items-end justify-between border-t border-slate-100 pt-2">
@@ -223,7 +238,7 @@ export default function PosSimulatorTab({
               <div className="mt-3 max-h-80 space-y-3 overflow-y-auto pr-1">
                 {cart.map((item) => (
                   <div
-                    key={item.product_id}
+                    key={item.cartKey}
                     className="rounded-xl border border-slate-200 bg-slate-50 p-3"
                   >
                     <div className="flex items-start justify-between gap-2">
@@ -232,13 +247,14 @@ export default function PosSimulatorTab({
                           {item.product_name}
                         </p>
                         <p className="text-[11px] text-slate-500">
+                          {item.store_name ? `${item.store_name} · ` : ""}
                           {formatCurrency(item.price)} each · max{" "}
                           {item.maxStock}
                         </p>
                       </div>
                       <button
                         type="button"
-                        onClick={() => removeFromCart(item.product_id)}
+                        onClick={() => removeFromCart(item.cartKey)}
                         className="text-slate-400 hover:text-rose-600"
                       >
                         <Trash2 className="h-3.5 w-3.5" />
@@ -249,7 +265,7 @@ export default function PosSimulatorTab({
                       <div className="inline-flex items-center rounded-lg border border-slate-200 bg-white">
                         <button
                           type="button"
-                          onClick={() => updateCartQty(item.product_id, -1)}
+                          onClick={() => updateCartQty(item.cartKey, -1)}
                           className="p-1.5 text-slate-600 hover:bg-slate-100"
                         >
                           <Minus className="h-3 w-3" />
@@ -260,13 +276,13 @@ export default function PosSimulatorTab({
                           max={item.maxStock}
                           value={item.quantity}
                           onChange={(e) =>
-                            setExactQty(item.product_id, e.target.value)
+                            setExactQty(item.cartKey, e.target.value)
                           }
                           className="w-12 border-x border-slate-200 py-1 text-center text-xs font-semibold text-slate-900 focus:outline-none"
                         />
                         <button
                           type="button"
-                          onClick={() => updateCartQty(item.product_id, 1)}
+                          onClick={() => updateCartQty(item.cartKey, 1)}
                           className="p-1.5 text-slate-600 hover:bg-slate-100"
                         >
                           <Plus className="h-3 w-3" />
@@ -353,7 +369,8 @@ export default function PosSimulatorTab({
                     <td className="px-4 py-3 font-medium text-slate-900">
                       {tx.product_name}{" "}
                       <span className="font-mono text-slate-400">
-                        ({tx.product_id})
+                        ({tx.product_id}
+                        {tx.store_name ? ` · ${tx.store_name}` : ""})
                       </span>
                     </td>
                     <td className="px-4 py-3 font-semibold text-slate-900">

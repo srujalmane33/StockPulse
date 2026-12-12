@@ -1,7 +1,10 @@
 import { useMemo, useState } from "react";
 import {
   Area,
+  Bar,
+  BarChart,
   CartesianGrid,
+  Cell,
   ComposedChart,
   Legend,
   Line,
@@ -33,19 +36,25 @@ import {
 
 export default function ForecastAndSimulator({
   products,
-  selectedProductId,
+  selectedProductKey,
   onSelectProduct,
 }) {
   const [trafficBoostPct, setTrafficBoostPct] = useState(0);
   const [promoDiscountPct, setPromoDiscountPct] = useState(0);
   const [historyWindow, setHistoryWindow] = useState(30);
+  const [chartStyle, setChartStyle] = useState("area");
+  const [showConfidence, setShowConfidence] = useState(true);
 
   const selectedProduct = useMemo(() => {
     if (!products?.length) return null;
     return (
-      products.find((p) => p.product_id === selectedProductId) || products[0]
+      products.find(
+        (p) =>
+          `${p.store_id || "default"}::${p.product_id}` === selectedProductKey ||
+          p.product_id === selectedProductKey
+      ) || products[0]
     );
-  }, [products, selectedProductId]);
+  }, [products, selectedProductKey]);
 
   const isSimulating = trafficBoostPct !== 0 || promoDiscountPct !== 0;
 
@@ -72,6 +81,7 @@ export default function ForecastAndSimulator({
         anomalyType: point.anomaly_type,
         expectedUnits: point.expected_units,
         baselineForecast: isLastHist ? point.units_sold : null,
+        confidenceRange: isLastHist ? [point.units_sold, point.units_sold] : null,
         simulatedForecast:
           isSimulating && isLastHist ? point.units_sold : null,
       };
@@ -84,6 +94,7 @@ export default function ForecastAndSimulator({
         fullDate: pt.date,
         historical: null,
         baselineForecast: pt.predicted_units,
+        confidenceRange: [pt.lower_bound, pt.upper_bound],
         simulatedForecast: isSimulating ? simVal : null,
         lowerBound: pt.lower_bound,
         upperBound: pt.upper_bound,
@@ -185,16 +196,52 @@ export default function ForecastAndSimulator({
 
           <div className="flex flex-wrap items-center gap-2">
             <select
-              value={selectedProduct.product_id}
+              value={`${selectedProduct.store_id || "default"}::${selectedProduct.product_id}`}
               onChange={(e) => onSelectProduct(e.target.value)}
-              className="max-w-[230px] rounded-lg border border-slate-200 bg-slate-50 px-3 py-1.5 text-xs font-medium text-slate-800 focus:border-indigo-500 focus:outline-none"
+              className="max-w-[235px] rounded-lg border border-slate-200 bg-slate-50 px-3 py-1.5 text-xs font-medium text-slate-800 focus:border-indigo-500 focus:outline-none"
             >
-              {products.map((p) => (
-                <option key={p.product_id} value={p.product_id}>
-                  {p.product_id} — {p.product_name} ({p.status})
-                </option>
-              ))}
+              {products.map((p) => {
+                const key = `${p.store_id || "default"}::${p.product_id}`;
+                return (
+                  <option key={key} value={key}>
+                    {p.store_name ? `[${p.store_name}] ` : ""}
+                    {p.product_id} — {p.product_name} ({p.status})
+                  </option>
+                );
+              })}
             </select>
+
+            <div className="inline-flex rounded-lg border border-slate-200 bg-slate-50 p-0.5 text-xs">
+              {[
+                { id: "area", label: "Area" },
+                { id: "bar", label: "Bars" },
+              ].map((style) => (
+                <button
+                  key={style.id}
+                  type="button"
+                  onClick={() => setChartStyle(style.id)}
+                  className={`rounded-md px-2.5 py-1 font-medium transition ${
+                    chartStyle === style.id
+                      ? "bg-white text-slate-900 shadow-sm"
+                      : "text-slate-500 hover:text-slate-700"
+                  }`}
+                >
+                  {style.label}
+                </button>
+              ))}
+            </div>
+
+            <button
+              type="button"
+              onClick={() => setShowConfidence((v) => !v)}
+              className={`rounded-lg border px-2.5 py-1 text-xs font-medium transition ${
+                showConfidence
+                  ? "border-indigo-200 bg-indigo-50 text-indigo-700"
+                  : "border-slate-200 bg-slate-50 text-slate-500"
+              }`}
+            >
+              CI Band
+            </button>
 
             <div className="inline-flex rounded-lg border border-slate-200 bg-slate-50 p-0.5 text-xs">
               {[30, 60].map((days) => (
@@ -267,15 +314,47 @@ export default function ForecastAndSimulator({
                 />
               )}
 
-              <Area
-                type="monotone"
-                dataKey="historical"
-                name="Historical Sales"
-                stroke="#475569"
-                strokeWidth={2}
-                fill="url(#histGrad)"
-                connectNulls={false}
-              />
+              {chartStyle === "area" ? (
+                <Area
+                  type="monotone"
+                  dataKey="historical"
+                  name="Historical Sales"
+                  stroke="#475569"
+                  strokeWidth={2}
+                  fill="url(#histGrad)"
+                  connectNulls={false}
+                />
+              ) : (
+                <Bar
+                  dataKey="historical"
+                  name="Historical Sales"
+                  fill="#64748b"
+                  fillOpacity={0.75}
+                  radius={[3, 3, 0, 0]}
+                />
+              )}
+
+              {showConfidence && (
+                <Area
+                  type="monotone"
+                  dataKey="confidenceRange"
+                  name="AI Confidence Band"
+                  stroke="none"
+                  fill="#6366f1"
+                  fillOpacity={0.14}
+                  connectNulls={false}
+                />
+              )}
+
+              {chartStyle === "bar" && (
+                <Bar
+                  dataKey="baselineForecast"
+                  name="Predicted Daily Bar"
+                  fill="#818cf8"
+                  fillOpacity={0.65}
+                  radius={[3, 3, 0, 0]}
+                />
+              )}
 
               <Line
                 type="monotone"
@@ -318,24 +397,67 @@ export default function ForecastAndSimulator({
         {/* ML Tournament Scoreboard & Anomaly Pills */}
         <div className="mt-4 flex flex-col gap-3 border-t border-slate-100 pt-3.5">
           {selectedProduct.model_comparison?.length > 0 && (
-            <div className="flex flex-wrap items-center gap-2">
-              <span className="inline-flex items-center gap-1 text-[11px] font-semibold uppercase tracking-wider text-slate-500">
-                <Award className="h-3.5 w-3.5 text-indigo-600" />
-                ML Backtest Tournament:
-              </span>
-              {selectedProduct.model_comparison.map((m) => (
-                <span
-                  key={m.model}
-                  className={`inline-flex items-center gap-1.5 rounded-lg px-2.5 py-1 text-[11px] font-medium ${
-                    m.is_winner
-                      ? "bg-indigo-50 font-semibold text-indigo-700 ring-1 ring-indigo-600/25"
-                      : "bg-slate-50 text-slate-600 ring-1 ring-slate-200"
-                  }`}
-                >
-                  {m.is_winner && <Sparkles className="h-3 w-3 text-indigo-600" />}
-                  {formatModelName(m.model)} · {m.accuracy_pct}% (MAE {m.mae})
+            <div className="space-y-2.5">
+              <div className="flex flex-wrap items-center gap-2">
+                <span className="inline-flex items-center gap-1 text-[11px] font-semibold uppercase tracking-wider text-slate-500">
+                  <Award className="h-3.5 w-3.5 text-indigo-600" />
+                  ML Backtest Tournament:
                 </span>
-              ))}
+                {selectedProduct.model_comparison.map((m) => (
+                  <span
+                    key={m.model}
+                    className={`inline-flex items-center gap-1.5 rounded-lg px-2.5 py-1 text-[11px] font-medium ${
+                      m.is_winner
+                        ? "bg-indigo-50 font-semibold text-indigo-700 ring-1 ring-indigo-600/25"
+                        : "bg-slate-50 text-slate-600 ring-1 ring-slate-200"
+                    }`}
+                  >
+                    {m.is_winner && <Sparkles className="h-3 w-3 text-indigo-600" />}
+                    {formatModelName(m.model)} · {m.accuracy_pct}% (MAE {m.mae})
+                  </span>
+                ))}
+              </div>
+
+              <div className="h-24 w-full rounded-xl bg-slate-50/70 px-2 py-1.5">
+                <ResponsiveContainer width="100%" height="100%">
+                  <BarChart
+                    data={selectedProduct.model_comparison.map((m) => ({
+                      name: formatModelName(m.model),
+                      accuracy: m.accuracy_pct,
+                      mae: m.mae,
+                      isWinner: m.is_winner,
+                    }))}
+                    layout="vertical"
+                    margin={{ top: 2, right: 24, left: 16, bottom: 2 }}
+                  >
+                    <XAxis type="number" domain={[0, 100]} hide />
+                    <YAxis
+                      type="category"
+                      dataKey="name"
+                      width={135}
+                      tick={{ fontSize: 10, fill: "#475569" }}
+                    />
+                    <Tooltip
+                      formatter={(value) => [`${value}%`, "Backtest Accuracy"]}
+                      contentStyle={{
+                        backgroundColor: "#0f172a",
+                        border: "none",
+                        borderRadius: "8px",
+                        color: "#f8fafc",
+                        fontSize: "11px",
+                      }}
+                    />
+                    <Bar dataKey="accuracy" radius={[0, 4, 4, 0]} barSize={11}>
+                      {selectedProduct.model_comparison.map((m, idx) => (
+                        <Cell
+                          key={idx}
+                          fill={m.is_winner ? "#4f46e5" : "#cbd5e1"}
+                        />
+                      ))}
+                    </Bar>
+                  </BarChart>
+                </ResponsiveContainer>
+              </div>
             </div>
           )}
 

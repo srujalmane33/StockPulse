@@ -149,10 +149,32 @@ PRODUCTS = [
 ]
 
 
-def generate_dataset(days: int = 60, seed: int = 42) -> pd.DataFrame:
+def generate_dataset(
+    days: int = 60,
+    seed: int = 42,
+    demand_scale: float = 1.0,
+    stock_scale: float = 1.0,
+    profile: str = "flagship",
+) -> pd.DataFrame:
     rng = np.random.default_rng(seed)
     end_date = datetime.now().date() - timedelta(days=1)
     start_date = end_date - timedelta(days=days - 1)
+
+    # Give each store profile subtle per-SKU demand/stock personality
+    sku_demand_mults = {}
+    sku_stock_vals = {}
+    for idx, prod in enumerate(PRODUCTS):
+        jitter = 1.0 if profile == "flagship" else float(rng.uniform(0.78, 1.28))
+        sku_demand_mults[prod["product_id"]] = demand_scale * jitter
+        stock_jitter = 1.0 if profile == "flagship" else float(rng.uniform(0.75, 1.32))
+        # Vary which SKUs are critical vs overstock in non-flagship stores
+        if profile == "airport" and idx in (2, 5, 10):
+            stock_jitter *= 0.55
+        elif profile == "westside" and idx in (8, 9, 13):
+            stock_jitter *= 1.45
+        sku_stock_vals[prod["product_id"]] = max(
+            8, int(round(prod["current_stock"] * stock_scale * stock_jitter))
+        )
 
     rows = []
     for day_idx in range(days):
@@ -160,12 +182,13 @@ def generate_dataset(days: int = 60, seed: int = 42) -> pd.DataFrame:
         is_weekend = current_date.weekday() >= 4  # Fri-Sun retail uplift
 
         for prod in PRODUCTS:
-            expected = prod["base_demand"] + prod["trend"] * day_idx
+            d_mult = sku_demand_mults[prod["product_id"]]
+            expected = (prod["base_demand"] * d_mult) + (prod["trend"] * d_mult) * day_idx
             if is_weekend:
                 expected *= prod["weekend_boost"]
 
             # Add realistic Poisson/normal retail variance
-            noise = rng.normal(loc=0.0, scale=max(0.8, expected * 0.14))
+            noise = rng.normal(loc=0.0, scale=max(0.7, expected * 0.14))
             units_sold = int(max(0, round(expected + noise)))
 
             rows.append(
@@ -175,7 +198,7 @@ def generate_dataset(days: int = 60, seed: int = 42) -> pd.DataFrame:
                     "product_name": prod["product_name"],
                     "units_sold": units_sold,
                     "price": prod["price"],
-                    "current_stock": prod["current_stock"],
+                    "current_stock": sku_stock_vals[prod["product_id"]],
                 }
             )
 

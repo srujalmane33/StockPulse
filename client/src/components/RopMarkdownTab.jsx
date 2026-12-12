@@ -1,5 +1,15 @@
 import { useMemo, useState } from "react";
 import {
+  Bar,
+  BarChart,
+  CartesianGrid,
+  Legend,
+  ResponsiveContainer,
+  Tooltip,
+  XAxis,
+  YAxis,
+} from "recharts";
+import {
   AlertCircle,
   Boxes,
   CheckCircle2,
@@ -26,7 +36,8 @@ export default function RopMarkdownTab({
   purchaseOrders,
   onOpenPoModal,
   onApplyMarkdown,
-  applyingMarkdownId,
+  applyingMarkdownKey,
+  showStoreBadge = false,
 }) {
   const [leadTimeDays, setLeadTimeDays] = useState(3);
   const [useAiSafety, setUseAiSafety] = useState(true);
@@ -82,6 +93,29 @@ export default function RopMarkdownTab({
     () => ropAnalysis.filter((p) => p.triggersReorder),
     [ropAnalysis]
   );
+
+  const ropChartData = useMemo(() => {
+    const source = reorderQueue.length > 0 ? reorderQueue : ropAnalysis;
+    return source.slice(0, 8).map((item) => ({
+      name:
+        item.product_name.length > 18
+          ? `${item.product_name.slice(0, 17)}…`
+          : item.product_name,
+      currentStock: item.current_stock,
+      rop: item.dynamicRop,
+    }));
+  }, [reorderQueue, ropAnalysis]);
+
+  const markdownChartData = useMemo(() => {
+    return overstockItems.slice(0, 8).map((item) => ({
+      name:
+        item.product_name.length > 18
+          ? `${item.product_name.slice(0, 17)}…`
+          : item.product_name,
+      cashRecovery: Math.round(item.projected_cash_recovery || 0),
+      excessValue: Math.round((item.excess_units || 0) * (item.price || 0)),
+    }));
+  }, [overstockItems]);
 
   return (
     <div className="space-y-6">
@@ -216,6 +250,44 @@ export default function RopMarkdownTab({
           </span>
         </div>
 
+        {ropChartData.length > 0 && (
+          <div className="my-4 rounded-xl border border-slate-100 bg-slate-50/70 p-4">
+            <p className="mb-2 text-xs font-semibold text-slate-700">
+              Reorder Urgency: Current Stock vs. Dynamic ROP (Top 8)
+            </p>
+            <div className="h-52 w-full">
+              <ResponsiveContainer width="100%" height="100%">
+                <BarChart
+                  data={ropChartData}
+                  layout="vertical"
+                  margin={{ top: 4, right: 20, left: 20, bottom: 4 }}
+                >
+                  <CartesianGrid strokeDasharray="3 3" stroke="#e2e8f0" />
+                  <XAxis type="number" tick={{ fontSize: 11, fill: "#64748b" }} />
+                  <YAxis
+                    type="category"
+                    dataKey="name"
+                    width={135}
+                    tick={{ fontSize: 11, fill: "#475569" }}
+                  />
+                  <Tooltip
+                    contentStyle={{
+                      backgroundColor: "#0f172a",
+                      border: "none",
+                      borderRadius: "10px",
+                      color: "#f8fafc",
+                      fontSize: "12px",
+                    }}
+                  />
+                  <Legend wrapperStyle={{ fontSize: "11px" }} />
+                  <Bar dataKey="currentStock" name="Current Stock" fill="#0ea5e9" radius={[0, 4, 4, 0]} barSize={10} />
+                  <Bar dataKey="rop" name="Dynamic ROP" fill="#e11d48" radius={[0, 4, 4, 0]} barSize={10} />
+                </BarChart>
+              </ResponsiveContainer>
+            </div>
+          </div>
+        )}
+
         <div className="overflow-x-auto">
           <table className="min-w-full divide-y divide-slate-200 text-left text-xs">
             <thead className="bg-slate-50 font-semibold uppercase tracking-wider text-slate-500">
@@ -231,10 +303,15 @@ export default function RopMarkdownTab({
             </thead>
             <tbody className="divide-y divide-slate-100">
               {ropAnalysis.map((item) => (
-                <tr key={item.product_id} className="hover:bg-slate-50">
+                <tr key={`${item.store_id || "default"}::${item.product_id}`} className="hover:bg-slate-50">
                   <td className="px-4 py-3">
-                    <div className="font-semibold text-slate-900">
-                      {item.product_name}
+                    <div className="flex flex-wrap items-center gap-1.5 font-semibold text-slate-900">
+                      <span>{item.product_name}</span>
+                      {showStoreBadge && item.store_name && (
+                        <span className="rounded-full bg-slate-100 px-2 py-0.5 text-[10px] font-medium text-slate-600">
+                          {item.store_name}
+                        </span>
+                      )}
                     </div>
                     <div className="mt-0.5 flex items-center gap-1.5 font-mono text-[11px] text-slate-400">
                       <span>{item.product_id}</span>
@@ -314,16 +391,18 @@ export default function RopMarkdownTab({
 
           <div className="grid grid-cols-1 gap-4 md:grid-cols-2 lg:grid-cols-3">
             {bundles.map((b) => {
-              const active = Boolean(activatedBundles[b.bundle_id]);
+              const bKey = `${b.store_id || "default"}::${b.bundle_id}`;
+              const active = Boolean(activatedBundles[bKey]);
               return (
                 <div
-                  key={b.bundle_id}
+                  key={bKey}
                   className="flex flex-col justify-between rounded-xl border border-indigo-200/80 bg-white p-5 shadow-sm"
                 >
                   <div>
                     <div className="flex items-center justify-between gap-2">
                       <span className="font-mono text-xs font-bold text-indigo-600">
                         {b.bundle_id}
+                        {showStoreBadge && b.store_name ? ` · ${b.store_name}` : ""}
                       </span>
                       <span className="rounded-full bg-emerald-50 px-2.5 py-0.5 text-[11px] font-semibold text-emerald-700 ring-1 ring-emerald-600/20">
                         {b.affinity_score_pct}% Affinity Match
@@ -358,7 +437,7 @@ export default function RopMarkdownTab({
                       onClick={() =>
                         setActivatedBundles((prev) => ({
                           ...prev,
-                          [b.bundle_id]: true,
+                          [bKey]: true,
                         }))
                       }
                       className={`inline-flex items-center gap-1 rounded-lg px-3 py-1.5 text-xs font-semibold transition ${
@@ -410,10 +489,47 @@ export default function RopMarkdownTab({
             turnover looks healthy!
           </div>
         ) : (
-          <div className="grid grid-cols-1 gap-4 md:grid-cols-2 lg:grid-cols-3">
-            {overstockItems.map((item) => (
+          <div className="space-y-5">
+            {markdownChartData.length > 0 && (
+              <div className="rounded-xl border border-violet-100 bg-violet-50/40 p-4">
+                <p className="mb-2 text-xs font-semibold text-violet-950">
+                  Clearance Impact: Excess Stock Value vs. Projected 14d Cash Recovery ($)
+                </p>
+                <div className="h-52 w-full">
+                  <ResponsiveContainer width="100%" height="100%">
+                    <BarChart
+                      data={markdownChartData}
+                      margin={{ top: 6, right: 20, left: 0, bottom: 4 }}
+                    >
+                      <CartesianGrid strokeDasharray="3 3" stroke="#e2e8f0" />
+                      <XAxis dataKey="name" tick={{ fontSize: 10, fill: "#64748b" }} />
+                      <YAxis tick={{ fontSize: 11, fill: "#64748b" }} tickFormatter={(v) => `$${v}`} />
+                      <Tooltip
+                        formatter={(v) => formatCurrency(v)}
+                        contentStyle={{
+                          backgroundColor: "#0f172a",
+                          border: "none",
+                          borderRadius: "10px",
+                          color: "#f8fafc",
+                          fontSize: "12px",
+                        }}
+                      />
+                      <Legend wrapperStyle={{ fontSize: "11px" }} />
+                      <Bar dataKey="excessValue" name="Tied-Up Excess Value" fill="#94a3b8" radius={[4, 4, 0, 0]} />
+                      <Bar dataKey="cashRecovery" name="14d Cash Recovery" fill="#7c3aed" radius={[4, 4, 0, 0]} />
+                    </BarChart>
+                  </ResponsiveContainer>
+                </div>
+              </div>
+            )}
+
+            <div className="grid grid-cols-1 gap-4 md:grid-cols-2 lg:grid-cols-3">
+            {overstockItems.map((item) => {
+              const mdKey = `${item.store_id || "default"}::${item.product_id}`;
+              const isApplying = applyingMarkdownKey === mdKey;
+              return (
               <div
-                key={item.product_id}
+                key={mdKey}
                 className="flex flex-col justify-between rounded-xl border border-violet-200 bg-gradient-to-br from-white to-violet-50/40 p-5"
               >
                 <div>
@@ -424,6 +540,7 @@ export default function RopMarkdownTab({
                       </h3>
                       <p className="font-mono text-xs text-slate-500">
                         {item.product_id}
+                        {showStoreBadge && item.store_name ? ` · ${item.store_name}` : ""}
                       </p>
                     </div>
                     <span className="inline-flex items-center gap-1 rounded-full bg-violet-600 px-2.5 py-0.5 text-xs font-bold text-white">
@@ -476,23 +593,25 @@ export default function RopMarkdownTab({
                   ) : (
                     <button
                       type="button"
-                      onClick={() => onApplyMarkdown(item.product_id)}
-                      disabled={applyingMarkdownId === item.product_id}
+                      onClick={() => onApplyMarkdown(item.product_id, item.store_id)}
+                      disabled={isApplying}
                       className="inline-flex w-full items-center justify-center gap-1.5 rounded-lg bg-violet-600 px-3 py-2 text-xs font-semibold text-white transition hover:bg-violet-500 disabled:opacity-50"
                     >
-                      {applyingMarkdownId === item.product_id ? (
+                      {isApplying ? (
                         <Loader2 className="h-3.5 w-3.5 animate-spin" />
                       ) : (
                         <Sparkles className="h-3.5 w-3.5" />
                       )}
-                      {applyingMarkdownId === item.product_id
+                      {isApplying
                         ? "Applying..."
                         : `Apply ${item.suggested_discount_pct}% Optimal Markdown`}
                     </button>
                   )}
                 </div>
               </div>
-            ))}
+              );
+            })}
+            </div>
           </div>
         )}
       </section>
@@ -539,7 +658,10 @@ export default function RopMarkdownTab({
                     </td>
                     <td className="px-4 py-3">
                       {po.product_name}{" "}
-                      <span className="text-slate-400">({po.product_id})</span>
+                      <span className="text-slate-400">
+                        ({po.product_id}
+                        {po.store_name ? ` · ${po.store_name}` : ""})
+                      </span>
                     </td>
                     <td className="px-4 py-3 font-semibold">
                       {formatNumber(po.order_qty)} units

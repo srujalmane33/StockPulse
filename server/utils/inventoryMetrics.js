@@ -107,6 +107,14 @@ export function computeSummary(products, bundles = []) {
     total_predicted_14d_demand: Number(
       list.reduce((acc, p) => acc + (p.predicted_14d_demand || 0), 0).toFixed(2)
     ),
+    total_predicted_14d_revenue: Number(
+      list
+        .reduce(
+          (acc, p) => acc + (p.predicted_14d_demand || 0) * (p.price || 0),
+          0
+        )
+        .toFixed(2)
+    ),
     avg_forecast_accuracy_pct: avgAccuracy,
     total_anomalies: list.reduce((acc, p) => acc + (p.anomaly_count || 0), 0),
     bundle_count: Array.isArray(bundles) ? bundles.length : 0,

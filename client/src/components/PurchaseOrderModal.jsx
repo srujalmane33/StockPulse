@@ -38,6 +38,7 @@ export default function PurchaseOrderModal({
     e.preventDefault();
     onSubmitPo({
       product_id: product.product_id,
+      store_id: product.store_id,
       order_qty: Number(orderQty),
       supplier_name: supplierName,
       notes,
@@ -81,6 +82,7 @@ export default function PurchaseOrderModal({
                 </p>
                 <p className="text-xs font-mono text-slate-500">
                   {product.product_id}
+                  {product.store_name ? ` · ${product.store_name}` : ""}
                 </p>
               </div>
               <span

@@ -48,7 +48,7 @@ export function buildMorningBriefing(products = [], bundles = [], summary = {}) 
   };
 }
 
-function generateLocalCopilotAnswer(question, products, bundles, summary) {
+function generateLocalCopilotAnswer(question, products, bundles, summary, storeComparison = []) {
   const q = String(question || "").toLowerCase();
 
   // Check if user asks about a specific SKU or product name
@@ -71,6 +71,26 @@ function generateLocalCopilotAnswer(question, products, bundles, summary) {
     (s, p) => s + p.recommended_order_qty * p.price * 0.65,
     0
   );
+
+  // 0. Store comparison query
+  if (
+    storeComparison.length > 1 &&
+    (q.includes("store") || q.includes("branch") || q.includes("compare") || q.includes("location"))
+  ) {
+    const storeLines = storeComparison
+      .map(
+        (s) =>
+          `- **${s.name}** (${s.location}): ${s.total_products} SKUs · ${fmtMoney(s.total_inventory_value)} stock value · **${s.critical_count} Critical** · ${Math.round(s.total_predicted_14d_demand)} units 14d forecast (${s.avg_forecast_accuracy_pct}% acc)`
+      )
+      .join("\n");
+    return {
+      answer: `**Multi-Store Network Comparison (${storeComparison.length} Stores)**\n\n${storeLines}`,
+      suggestedFollowups: [
+        "Top stockout risks & restock cost",
+        "Draft supplier PO email for critical SKUs",
+      ],
+    };
+  }
 
   // 1. Draft supplier PO email
   if (q.includes("email") || q.includes("draft") || q.includes("supplier")) {
@@ -233,13 +253,18 @@ export async function askInventoryCopilot({
   products,
   bundles,
   summary,
+  storeComparison = [],
+  activeStoreName = "Store",
 }) {
   const apiKey = process.env.GEMINI_API_KEY;
   if (apiKey) {
     try {
       const compactContext = {
+        active_scope: activeStoreName,
         summary,
-        top_risks: products.slice(0, 8).map((p) => ({
+        stores: storeComparison,
+        top_risks: products.slice(0, 10).map((p) => ({
+          store: p.store_name || p.store_id,
           id: p.product_id,
           name: p.product_name,
           status: p.status,
@@ -287,7 +312,8 @@ export async function askInventoryCopilot({
     question,
     products,
     bundles,
-    summary
+    summary,
+    storeComparison
   );
   return {
     ...local,

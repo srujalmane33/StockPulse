@@ -354,8 +354,19 @@ def health_check() -> dict[str, Any]:
 
 
 @app.get("/sample-csv", response_class=PlainTextResponse)
-def get_sample_csv() -> str:
-    df = generate_dataset(days=60, seed=42)
+def get_sample_csv(
+    seed: int = Query(default=42, ge=1, le=999999),
+    demand_scale: float = Query(default=1.0, ge=0.2, le=5.0),
+    stock_scale: float = Query(default=1.0, ge=0.2, le=5.0),
+    profile: str = Query(default="flagship"),
+) -> str:
+    df = generate_dataset(
+        days=60,
+        seed=seed,
+        demand_scale=demand_scale,
+        stock_scale=stock_scale,
+        profile=profile,
+    )
     return df.to_csv(index=False)
 
 

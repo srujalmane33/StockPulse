@@ -44,7 +44,13 @@ const anomalySchema = new mongoose.Schema(
 
 const productForecastSchema = new mongoose.Schema(
   {
-    product_id: { type: String, required: true, unique: true, index: true },
+    store_id: {
+      type: String,
+      required: true,
+      default: "store-downtown",
+      index: true,
+    },
+    product_id: { type: String, required: true, index: true },
     product_name: { type: String, required: true },
     price: { type: Number, required: true, min: 0 },
     current_stock: { type: Number, required: true, min: 0 },
@@ -91,6 +97,8 @@ const productForecastSchema = new mongoose.Schema(
   },
   { timestamps: true }
 );
+
+productForecastSchema.index({ store_id: 1, product_id: 1 }, { unique: true });
 
 export const ProductForecast = mongoose.model(
   "ProductForecast",

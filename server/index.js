@@ -4,6 +4,7 @@ import cors from "cors";
 import mongoose from "mongoose";
 import axios from "axios";
 import inventoryRoutes from "./routes/inventoryRoutes.js";
+import { ProductForecast } from "./models/ProductForecast.js";
 
 const app = express();
 const PORT = process.env.PORT || 5000;
@@ -46,6 +47,13 @@ async function startServer() {
   try {
     await mongoose.connect(MONGO_URI);
     console.log(`Connected to MongoDB at ${MONGO_URI}`);
+    // Migrate legacy single-store unique index (product_id_1 -> { store_id, product_id })
+    try {
+      await ProductForecast.collection.dropIndex("product_id_1");
+    } catch {
+      // Index did not exist or already migrated
+    }
+    await ProductForecast.syncIndexes();
     app.listen(PORT, () => {
       console.log(`Node/Express API Gateway running on http://localhost:${PORT}`);
     });

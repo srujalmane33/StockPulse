@@ -23,6 +23,7 @@ const addedProductRecordSchema = new mongoose.Schema(
 
 const datasetSessionSchema = new mongoose.Schema(
   {
+    store_id: { type: String, default: "store-downtown", index: true },
     current_batch_id: { type: String, required: true, index: true },
     known_hashes: { type: [String], default: [], index: true },
     dataset_name: { type: String, default: "" },

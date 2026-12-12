@@ -2,6 +2,8 @@ import mongoose from "mongoose";
 
 const posTransactionSchema = new mongoose.Schema(
   {
+    store_id: { type: String, default: "store-downtown", index: true },
+    store_name: { type: String, default: "" },
     batch_id: { type: String, required: true, index: true },
     dataset_name: { type: String, default: "" },
     product_id: { type: String, required: true, index: true },

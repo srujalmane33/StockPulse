@@ -17,18 +17,32 @@ export default function CsvUploadBanner({
   onUploadFile,
   onLoadSample,
   uploading,
+  stores = [],
+  activeStoreId,
 }) {
   const inputRef = useRef(null);
   const [dragActive, setDragActive] = useState(false);
   const [selectedFile, setSelectedFile] = useState(null);
+  const [uploadStoreId, setUploadStoreId] = useState(
+    activeStoreId && activeStoreId !== "ALL"
+      ? activeStoreId
+      : stores[0]?.store_id || "store-downtown"
+  );
 
   if (hasData && !showUploadPanel) return null;
+
+  const resolvedTargetStore =
+    activeStoreId && activeStoreId !== "ALL"
+      ? activeStoreId
+      : stores.some((s) => s.store_id === uploadStoreId)
+      ? uploadStoreId
+      : stores[0]?.store_id || "store-downtown";
 
   const handleFiles = (files) => {
     const file = files?.[0];
     if (!file) return;
     setSelectedFile(file);
-    onUploadFile(file);
+    onUploadFile(file, resolvedTargetStore);
   };
 
   const handleDrop = (e) => {
@@ -53,9 +67,26 @@ export default function CsvUploadBanner({
               date, product_id, product_name, units_sold, price, current_stock
             </code>{" "}
             <span className="text-xs text-slate-400">
-              (auto-maps common POS/Excel aliases like InvoiceDate, SKU, Qty, UnitPrice, Stock)
+              (auto-maps POS aliases &amp; auto-splits multi-store CSVs if a{" "}
+              <code>store</code> column is included)
             </span>
           </p>
+          {stores.length > 0 && activeStoreId === "ALL" && (
+            <div className="mt-2.5 flex items-center gap-2 text-xs">
+              <span className="font-semibold text-slate-700">Target Store:</span>
+              <select
+                value={resolvedTargetStore}
+                onChange={(e) => setUploadStoreId(e.target.value)}
+                className="rounded-lg border border-slate-300 bg-slate-50 px-2.5 py-1 text-xs font-medium text-slate-800 focus:border-indigo-500 focus:outline-none"
+              >
+                {stores.map((s) => (
+                  <option key={s.store_id} value={s.store_id}>
+                    {s.name} ({s.location})
+                  </option>
+                ))}
+              </select>
+            </div>
+          )}
         </div>
         {hasData && (
           <button
@@ -153,7 +184,7 @@ export default function CsvUploadBanner({
             className="inline-flex items-center gap-1.5 rounded-lg bg-slate-900 px-3.5 py-1.5 text-xs font-semibold text-white hover:bg-slate-800 disabled:opacity-50"
           >
             <Sparkles className="h-3.5 w-3.5 text-emerald-400" />
-            Run 1-Click Demo Dataset
+            Run 3-Store Demo Network
           </button>
         </div>
       </div>

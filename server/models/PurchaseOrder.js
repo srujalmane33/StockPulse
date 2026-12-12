@@ -2,6 +2,8 @@ import mongoose from "mongoose";
 
 const purchaseOrderSchema = new mongoose.Schema(
   {
+    store_id: { type: String, default: "store-downtown", index: true },
+    store_name: { type: String, default: "" },
     batch_id: { type: String, required: true, index: true },
     dataset_name: { type: String, default: "" },
     po_number: { type: String, required: true, unique: true },

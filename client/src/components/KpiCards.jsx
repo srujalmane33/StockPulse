@@ -11,7 +11,11 @@ export default function KpiCards({ summary }) {
     {
       label: "Total Inventory Value",
       value: formatCurrency(summary?.total_inventory_value || 0),
-      subtext: `${summary?.total_products || 0} active SKUs · ${summary?.total_anomalies || 0} AI anomalies`,
+      subtext: `${summary?.total_products || 0} active SKUs${
+        (summary?.store_count || 0) > 1
+          ? ` across ${summary.populated_store_count || summary.store_count} stores`
+          : ""
+      } · ${summary?.total_anomalies || 0} AI anomalies`,
       icon: DollarSign,
       iconBg: "bg-indigo-50 text-indigo-600",
       borderAccent: "border-slate-200",

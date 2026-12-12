@@ -5,18 +5,23 @@ import {
   addProductToCsv,
   applyMarkdown,
   createPurchaseOrder,
+  createStore,
+  deleteStore,
   fetchInventory,
   loadSampleDataset,
   submitPosCheckout,
   uploadSalesCsv,
 } from "./api/inventoryApi";
 import Navbar from "./components/Navbar";
+import StoreSwitcherBar from "./components/StoreSwitcherBar";
 import CsvUploadBanner from "./components/CsvUploadBanner";
 import AiBriefingBanner from "./components/AiBriefingBanner";
 import KpiCards from "./components/KpiCards";
 import ForecastAndSimulator from "./components/ForecastAndSimulator";
+import AnalyticsChartsGrid from "./components/AnalyticsChartsGrid";
 import InventoryTable from "./components/InventoryTable";
 import PurchaseOrderModal from "./components/PurchaseOrderModal";
+import AddStoreModal from "./components/AddStoreModal";
 import RopMarkdownTab from "./components/RopMarkdownTab";
 import PosSimulatorTab from "./components/PosSimulatorTab";
 import AddProductTab from "./components/AddProductTab";
@@ -28,8 +33,13 @@ export default function App() {
   const [loading, setLoading] = useState(true);
   const [uploading, setUploading] = useState(false);
   const [showUploadPanel, setShowUploadPanel] = useState(false);
+  const [showAddStoreModal, setShowAddStoreModal] = useState(false);
+  const [creatingStore, setCreatingStore] = useState(false);
   const [copilotOpen, setCopilotOpen] = useState(false);
 
+  const [stores, setStores] = useState([]);
+  const [activeStoreId, setActiveStoreId] = useState(null);
+  const [storeComparison, setStoreComparison] = useState([]);
   const [summary, setSummary] = useState(null);
   const [products, setProducts] = useState([]);
   const [bundles, setBundles] = useState([]);
@@ -37,11 +47,11 @@ export default function App() {
   const [datasetName, setDatasetName] = useState(null);
   const [recentTransactions, setRecentTransactions] = useState([]);
   const [purchaseOrders, setPurchaseOrders] = useState([]);
-  const [selectedProductId, setSelectedProductId] = useState(null);
+  const [selectedProductKey, setSelectedProductKey] = useState(null);
 
   const [poModalProduct, setPoModalProduct] = useState(null);
   const [submittingPo, setSubmittingPo] = useState(false);
-  const [applyingMarkdownId, setApplyingMarkdownId] = useState(null);
+  const [applyingMarkdownKey, setApplyingMarkdownKey] = useState(null);
   const [checkingOut, setCheckingOut] = useState(false);
   const [addingProduct, setAddingProduct] = useState(false);
   const [posAlerts, setPosAlerts] = useState([]);
@@ -56,6 +66,9 @@ export default function App() {
   }, []);
 
   const syncInventoryState = useCallback((data) => {
+    if (data.stores) setStores(data.stores);
+    if (data.activeStoreId) setActiveStoreId(data.activeStoreId);
+    if (data.storeComparison) setStoreComparison(data.storeComparison);
     setSummary(data.summary || null);
     const list = data.products || [];
     setProducts(list);
@@ -68,9 +81,19 @@ export default function App() {
     if (data.purchaseOrders) {
       setPurchaseOrders(data.purchaseOrders);
     }
-    setSelectedProductId((prev) => {
-      if (prev && list.some((p) => p.product_id === prev)) return prev;
-      return list[0]?.product_id || null;
+    setSelectedProductKey((prev) => {
+      if (
+        prev &&
+        list.some(
+          (p) =>
+            `${p.store_id || "default"}::${p.product_id}` === prev ||
+            p.product_id === prev
+        )
+      ) {
+        return prev;
+      }
+      const first = list[0];
+      return first ? `${first.store_id || "default"}::${first.product_id}` : null;
     });
   }, []);
 
@@ -97,10 +120,66 @@ export default function App() {
     };
   }, [syncInventoryState, showToast]);
 
-  const handleUploadFile = async (file) => {
+  const handleSelectStore = async (storeId) => {
+    setLoading(true);
+    try {
+      const data = await fetchInventory(storeId);
+      syncInventoryState(data);
+      setPosAlerts([]);
+    } catch (err) {
+      showToast(
+        "error",
+        err?.response?.data?.error || "Failed to switch store view."
+      );
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  const handleCreateStore = async (payload) => {
+    setCreatingStore(true);
+    try {
+      const data = await createStore(payload);
+      syncInventoryState(data);
+      setShowAddStoreModal(false);
+      setPosAlerts([]);
+      showToast("success", data.message || "Store created successfully.");
+      return true;
+    } catch (err) {
+      showToast(
+        "error",
+        err?.response?.data?.error || "Failed to create store."
+      );
+      return false;
+    } finally {
+      setCreatingStore(false);
+    }
+  };
+
+  const handleDeleteStore = async (store) => {
+    setLoading(true);
+    try {
+      const data = await deleteStore(store.store_id);
+      syncInventoryState(data);
+      showToast("success", data.message || `Removed store ${store.name}.`);
+    } catch (err) {
+      showToast(
+        "error",
+        err?.response?.data?.error || "Failed to delete store."
+      );
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  const handleUploadFile = async (file, targetStoreId = null) => {
     setUploading(true);
     try {
-      const data = await uploadSalesCsv(file, 3);
+      const data = await uploadSalesCsv(
+        file,
+        3,
+        targetStoreId || activeStoreId
+      );
       syncInventoryState(data);
       setShowUploadPanel(false);
       setPosAlerts([]);
@@ -118,7 +197,8 @@ export default function App() {
   const handleLoadSample = async () => {
     setUploading(true);
     try {
-      const data = await loadSampleDataset();
+      const useNetwork = products.length === 0 || activeStoreId === "ALL";
+      const data = await loadSampleDataset(activeStoreId, useNetwork);
       syncInventoryState(data);
       setShowUploadPanel(false);
       setPosAlerts([]);
@@ -133,10 +213,34 @@ export default function App() {
     }
   };
 
+  const handleLoadNetworkDemo = async () => {
+    setUploading(true);
+    try {
+      const data = await loadSampleDataset("ALL", true);
+      syncInventoryState(data);
+      setShowUploadPanel(false);
+      setPosAlerts([]);
+      showToast(
+        "success",
+        data.message || "Loaded 3-Store Demo Network with ML forecasts."
+      );
+    } catch (err) {
+      showToast(
+        "error",
+        err?.response?.data?.error || "Failed to load 3-store demo network."
+      );
+    } finally {
+      setUploading(false);
+    }
+  };
+
   const handleCreatePo = async (payload) => {
     setSubmittingPo(true);
     try {
-      const data = await createPurchaseOrder(payload);
+      const data = await createPurchaseOrder({
+        ...payload,
+        return_store_id: activeStoreId,
+      });
       syncInventoryState(data);
       setPoModalProduct(null);
       showToast("success", data.message);
@@ -150,10 +254,15 @@ export default function App() {
     }
   };
 
-  const handleApplyMarkdown = async (productId) => {
-    setApplyingMarkdownId(productId);
+  const handleApplyMarkdown = async (productId, storeId) => {
+    const mdKey = `${storeId || activeStoreId || "default"}::${productId}`;
+    setApplyingMarkdownKey(mdKey);
     try {
-      const data = await applyMarkdown(productId);
+      const data = await applyMarkdown(
+        productId,
+        storeId || activeStoreId,
+        activeStoreId
+      );
       syncInventoryState(data);
       showToast("success", data.message);
     } catch (err) {
@@ -162,14 +271,18 @@ export default function App() {
         err?.response?.data?.error || "Failed to apply markdown."
       );
     } finally {
-      setApplyingMarkdownId(null);
+      setApplyingMarkdownKey(null);
     }
   };
 
   const handlePosCheckout = async (items) => {
     setCheckingOut(true);
     try {
-      const data = await submitPosCheckout(items);
+      const data = await submitPosCheckout(
+        items,
+        activeStoreId,
+        activeStoreId
+      );
       syncInventoryState(data);
       setPosAlerts(data.alerts || []);
       if (data.alerts?.length > 0) {
@@ -195,7 +308,9 @@ export default function App() {
       const data = await addProductToCsv(productPayload);
       syncInventoryState(data);
       if (data.addedProduct?.product_id) {
-        setSelectedProductId(data.addedProduct.product_id);
+        const sId =
+          data.addedProduct.store_id || productPayload.store_id || "default";
+        setSelectedProductKey(`${sId}::${data.addedProduct.product_id}`);
       }
       showToast("success", data.message || "Product added to active CSV.");
       return true;
@@ -211,6 +326,7 @@ export default function App() {
   };
 
   const hasData = products.length > 0;
+  const showStoreBadge = activeStoreId === "ALL" || stores.length > 1;
 
   return (
     <div className="min-h-screen bg-slate-50">
@@ -264,6 +380,19 @@ export default function App() {
       )}
 
       <main className="mx-auto max-w-7xl px-4 py-6 sm:px-6 lg:px-8">
+        {stores.length > 0 && (
+          <StoreSwitcherBar
+            stores={stores}
+            storeComparison={storeComparison}
+            activeStoreId={activeStoreId}
+            onSelectStore={handleSelectStore}
+            onOpenAddStore={() => setShowAddStoreModal(true)}
+            onLoadNetworkDemo={handleLoadNetworkDemo}
+            onDeleteStore={handleDeleteStore}
+            loadingNetwork={uploading}
+          />
+        )}
+
         <CsvUploadBanner
           hasData={hasData}
           showUploadPanel={showUploadPanel}
@@ -271,6 +400,8 @@ export default function App() {
           onUploadFile={handleUploadFile}
           onLoadSample={handleLoadSample}
           uploading={uploading}
+          stores={stores}
+          activeStoreId={activeStoreId}
         />
 
         {loading || uploading ? (
@@ -278,11 +409,13 @@ export default function App() {
         ) : activeTab === "add-product" ? (
           <AddProductTab
             products={products}
+            stores={stores}
+            activeStoreId={activeStoreId}
             datasetName={datasetName}
             onAddProduct={handleAddProduct}
             addingProduct={addingProduct}
-            onViewProductChart={(id) => {
-              setSelectedProductId(id);
+            onViewProductChart={(key) => {
+              setSelectedProductKey(key);
               setActiveTab("dashboard");
             }}
           />
@@ -295,14 +428,24 @@ export default function App() {
             <KpiCards summary={summary} />
             <ForecastAndSimulator
               products={products}
-              selectedProductId={selectedProductId}
-              onSelectProduct={setSelectedProductId}
+              selectedProductKey={selectedProductKey}
+              onSelectProduct={setSelectedProductKey}
+            />
+            <AnalyticsChartsGrid
+              products={products}
+              stores={stores}
+              storeComparison={storeComparison}
+              activeStoreId={activeStoreId}
+              onSelectProduct={(pid, sid) => {
+                setSelectedProductKey(`${sid || "default"}::${pid}`);
+              }}
             />
             <InventoryTable
               products={products}
-              selectedProductId={selectedProductId}
-              onSelectProduct={setSelectedProductId}
+              selectedProductKey={selectedProductKey}
+              onSelectProduct={setSelectedProductKey}
               onOpenPoModal={setPoModalProduct}
+              showStoreBadge={showStoreBadge}
             />
           </>
         ) : activeTab === "optimizer" ? (
@@ -313,7 +456,8 @@ export default function App() {
             purchaseOrders={purchaseOrders}
             onOpenPoModal={setPoModalProduct}
             onApplyMarkdown={handleApplyMarkdown}
-            applyingMarkdownId={applyingMarkdownId}
+            applyingMarkdownKey={applyingMarkdownKey}
+            showStoreBadge={showStoreBadge}
           />
         ) : (
           <PosSimulatorTab
@@ -323,6 +467,7 @@ export default function App() {
             posAlerts={posAlerts}
             onCheckout={handlePosCheckout}
             checkingOut={checkingOut}
+            showStoreBadge={showStoreBadge}
           />
         )}
       </main>
@@ -334,9 +479,17 @@ export default function App() {
         submitting={submittingPo}
       />
 
+      <AddStoreModal
+        open={showAddStoreModal}
+        onClose={() => setShowAddStoreModal(false)}
+        onCreateStore={handleCreateStore}
+        submitting={creatingStore}
+      />
+
       <AiCopilotDrawer
         open={copilotOpen}
         onClose={() => setCopilotOpen(false)}
+        activeStoreId={activeStoreId}
       />
     </div>
   );

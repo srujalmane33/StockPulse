@@ -20,7 +20,8 @@ const bundleSchema = new mongoose.Schema(
 
 const storeIntelligenceSchema = new mongoose.Schema(
   {
-    key: { type: String, default: "latest", unique: true },
+    key: { type: String, default: "store-downtown", unique: true },
+    store_id: { type: String, default: "store-downtown", index: true },
     batch_id: { type: String, default: "" },
     dataset_name: { type: String, default: "" },
     raw_csv_text: { type: String, default: "" },
