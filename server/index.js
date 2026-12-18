@@ -1,4 +1,5 @@
 import "dotenv/config";
+import zlib from "node:zlib";
 import express from "express";
 import cors from "cors";
 import mongoose from "mongoose";
@@ -18,7 +19,29 @@ const ML_SERVICE_URL = RAW_ML_URL
   : "http://127.0.0.1:8000";
 
 app.use(cors());
-app.use(express.json());
+app.use(express.json({ limit: "10mb" }));
+app.use((req, res, next) => {
+  const acceptEnc = String(req.headers["accept-encoding"] || "");
+  if (!acceptEnc.includes("gzip")) return next();
+  const origJson = res.json.bind(res);
+  res.json = (body) => {
+    try {
+      const jsonStr = JSON.stringify(body);
+      if (jsonStr && jsonStr.length >= 2048) {
+        const gz = zlib.gzipSync(jsonStr);
+        res.setHeader("Content-Encoding", "gzip");
+        res.setHeader("Vary", "Accept-Encoding");
+        res.setHeader("Content-Type", "application/json; charset=utf-8");
+        res.setHeader("Content-Length", String(gz.length));
+        return res.end(gz);
+      }
+    } catch {
+      // Fallback to standard JSON serialization
+    }
+    return origJson(body);
+  };
+  return next();
+});
 
 app.get("/api/health", async (_req, res) => {
   let mlServiceStatus = "unreachable";
@@ -62,5 +85,9 @@ async function startServer() {
     process.exit(1);
   }
 }
+
+process.on("unhandledRejection", (reason) => {
+  console.error("Unhandled promise rejection:", reason);
+});
 
 startServer();

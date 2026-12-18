@@ -48,6 +48,61 @@ export function buildMorningBriefing(products = [], bundles = [], summary = {}) 
   };
 }
 
+export async function generateAiExecutiveBriefing({
+  products = [],
+  bundles = [],
+  summary = {},
+  storeComparison = [],
+}) {
+  const base = buildMorningBriefing(products, bundles, summary);
+  if (!base) return null;
+
+  const apiKey = process.env.GEMINI_API_KEY;
+  if (!apiKey) return base;
+
+  try {
+    const compact = {
+      summary,
+      stores: storeComparison.slice(0, 6).map((s) => ({
+        name: s.name,
+        critical: s.critical_count,
+        value: s.total_inventory_value,
+      })),
+      top_risks: products.slice(0, 5).map((p) => ({
+        id: p.product_id,
+        name: p.product_name,
+        days_left: p.days_until_stockout,
+        stock: p.current_stock,
+        order_qty: p.recommended_order_qty,
+      })),
+    };
+    const resp = await axios.post(
+      `https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent?key=${apiKey}`,
+      {
+        contents: [
+          {
+            parts: [
+              {
+                text: `Write one concise 1-sentence executive summary for a retail inventory manager from this JSON:\n${JSON.stringify(
+                  compact
+                )}`,
+              },
+            ],
+          },
+        ],
+      },
+      { timeout: 5000 }
+    );
+    const aiNote = resp?.data?.candidates?.[0]?.content?.parts?.[0]?.text?.trim();
+    if (aiNote) {
+      base.highlights = [aiNote, ...base.highlights.slice(0, 3)];
+    }
+  } catch {
+    // Instant fallback to deterministic executive briefing
+  }
+  return base;
+}
+
 function generateLocalCopilotAnswer(question, products, bundles, summary, storeComparison = []) {
   const q = String(question || "").toLowerCase();
 

@@ -22,12 +22,18 @@ import {
   Sparkles,
   Tag,
 } from "lucide-react";
+import { useTheme } from "../context/ThemeContext";
 import {
   formatCurrency,
   formatNumber,
   getClusterBadgeClasses,
   getStatusBadgeClasses,
 } from "../utils/formatters";
+import {
+  BlurFadeUpBlock,
+  SpotlightSurface,
+  TactileButton,
+} from "./MotionPrimitives";
 
 export default function RopMarkdownTab({
   products,
@@ -39,6 +45,7 @@ export default function RopMarkdownTab({
   applyingMarkdownKey,
   showStoreBadge = false,
 }) {
+  const { isDark } = useTheme();
   const [leadTimeDays, setLeadTimeDays] = useState(3);
   const [useAiSafety, setUseAiSafety] = useState(true);
   const [manualSafetyPct, setManualSafetyPct] = useState(20);
@@ -117,19 +124,25 @@ export default function RopMarkdownTab({
     }));
   }, [overstockItems]);
 
+  const gridStroke = isDark ? "#1E293B" : "#E2E8F0";
+  const tickColor = isDark ? "#94A3B8" : "#64748B";
+  const navyBar = isDark ? "#CBD5E1" : "#0F172A";
+  const tealBar = isDark ? "#2DD4BF" : "#0D9488";
+  const crimsonBar = isDark ? "#FB7185" : "#E11D48";
+
   return (
-    <div className="space-y-6">
+    <BlurFadeUpBlock className="space-y-6">
       {/* AI K-Means & ABC-XYZ Cluster Segmentation Strip */}
       {clusterSummary.length > 0 && (
-        <section className="rounded-2xl border border-slate-200 bg-white p-6 shadow-sm">
+        <SpotlightSurface hoverLift={false} className="p-6">
           <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
             <div className="flex items-center gap-2">
-              <Layers className="h-5 w-5 text-indigo-600" />
+              <Layers className="h-4 w-4 text-[#0D9488] dark:text-teal-400" />
               <div>
-                <h2 className="text-base font-semibold text-slate-900">
+                <h2 className="text-sm font-bold text-[#0F172A] dark:text-white">
                   AI K-Means &amp; ABC-XYZ Portfolio Segmentation
                 </h2>
-                <p className="text-xs text-slate-500">
+                <p className="text-xs text-[#64748B] dark:text-slate-400">
                   Automatically clusters SKUs by velocity, revenue share &amp;
                   volatility to tune safety stock buffers
                 </p>
@@ -141,7 +154,7 @@ export default function RopMarkdownTab({
             {clusterSummary.map((c) => (
               <div
                 key={c.name}
-                className="rounded-xl border border-slate-200 bg-slate-50/70 p-4"
+                className="rounded-xl border border-[#E2E8F0] bg-[#F8FAFC] p-4 dark:border-[#1E293B] dark:bg-[#090D16]"
               >
                 <span
                   className={`inline-flex rounded-full px-2.5 py-0.5 text-[11px] font-semibold ${getClusterBadgeClasses(
@@ -150,46 +163,46 @@ export default function RopMarkdownTab({
                 >
                   {c.name}
                 </span>
-                <div className="mt-3 flex items-baseline justify-between">
-                  <span className="text-xl font-bold text-slate-900">
+                <div className="mt-3 flex items-baseline justify-between tabular-nums">
+                  <span className="text-xl font-bold text-[#0F172A] dark:text-white">
                     {c.count} SKUs
                   </span>
-                  <span className="text-xs font-semibold text-indigo-600">
+                  <span className="text-xs font-semibold text-[#0D9488] dark:text-teal-400">
                     ~{c.avgSafety}% safety
                   </span>
                 </div>
-                <p className="mt-1 text-xs text-slate-500">
+                <p className="mt-1 text-xs tabular-nums text-[#64748B] dark:text-slate-400">
                   Stock value: {formatCurrency(c.value)}
                 </p>
               </div>
             ))}
           </div>
-        </section>
+        </SpotlightSurface>
       )}
 
       {/* Smart Reorder Point Calculator Section */}
-      <section className="rounded-2xl border border-slate-200 bg-white p-6 shadow-sm">
-        <div className="flex flex-wrap items-start justify-between gap-4 border-b border-slate-100 pb-5">
+      <SpotlightSurface hoverLift={false} className="p-6">
+        <div className="flex flex-wrap items-start justify-between gap-4 border-b border-[#E2E8F0] pb-5 dark:border-[#1E293B]">
           <div>
             <div className="flex items-center gap-2">
-              <ShieldAlert className="h-5 w-5 text-indigo-600" />
-              <h2 className="text-base font-semibold text-slate-900">
+              <ShieldAlert className="h-4 w-4 text-[#0D9488] dark:text-teal-400" />
+              <h2 className="text-sm font-bold text-[#0F172A] dark:text-white">
                 Smart Reorder Point (ROP) Calculator
               </h2>
             </div>
-            <p className="mt-1 text-xs text-slate-500">
+            <p className="mt-1 text-xs text-[#64748B] dark:text-slate-400">
               Formula:{" "}
-              <code className="rounded bg-slate-100 px-2 py-0.5 font-mono text-slate-700">
+              <code className="rounded bg-[#F8FAFC] px-2 py-0.5 font-mono text-[#0F172A] ring-1 ring-[#E2E8F0] dark:bg-[#090D16] dark:text-slate-200 dark:ring-[#1E293B]">
                 ROP = (Avg Daily Demand × Lead Time) + Safety Stock
               </code>
             </p>
           </div>
 
-          <div className="flex flex-wrap items-center gap-5 rounded-xl border border-slate-200 bg-slate-50 px-4 py-3">
+          <div className="flex flex-wrap items-center gap-5 rounded-xl border border-[#E2E8F0] bg-[#F8FAFC] px-4 py-3 dark:border-[#1E293B] dark:bg-[#090D16]">
             <div>
-              <label className="flex items-center justify-between gap-3 text-xs font-medium text-slate-700">
+              <label className="flex items-center justify-between gap-3 text-xs font-medium text-[#475569] dark:text-slate-300">
                 <span>Lead Time</span>
-                <span className="font-bold text-indigo-700">
+                <span className="font-bold tabular-nums text-[#0F172A] dark:text-white">
                   {leadTimeDays} days
                 </span>
               </label>
@@ -203,21 +216,21 @@ export default function RopMarkdownTab({
               />
             </div>
 
-            <div className="border-l border-slate-200 pl-4">
-              <label className="flex cursor-pointer items-center gap-2 text-xs font-semibold text-slate-800">
+            <div className="border-l border-[#E2E8F0] pl-4 dark:border-[#1E293B]">
+              <label className="flex cursor-pointer items-center gap-2 text-xs font-semibold text-[#0F172A] dark:text-white">
                 <input
                   type="checkbox"
                   checked={useAiSafety}
                   onChange={(e) => setUseAiSafety(e.target.checked)}
-                  className="h-4 w-4 rounded border-slate-300 text-indigo-600"
+                  className="h-4 w-4 rounded border-slate-300 text-[#0D9488]"
                 />
                 Use AI ABC-XYZ Safety Stock
               </label>
               {!useAiSafety ? (
                 <div className="mt-1.5">
-                  <div className="flex justify-between text-[11px] text-slate-600">
+                  <div className="flex justify-between text-[11px] text-[#64748B] dark:text-slate-400">
                     <span>Manual Buffer</span>
-                    <span className="font-bold text-indigo-700">
+                    <span className="font-bold tabular-nums text-[#0D9488] dark:text-teal-400">
                       {manualSafetyPct}%
                     </span>
                   </div>
@@ -232,7 +245,7 @@ export default function RopMarkdownTab({
                   />
                 </div>
               ) : (
-                <p className="mt-0.5 text-[11px] text-slate-500">
+                <p className="mt-0.5 text-[11px] text-[#64748B] dark:text-slate-400">
                   Tuned per SKU (10%–35% by volatility)
                 </p>
               )}
@@ -240,19 +253,19 @@ export default function RopMarkdownTab({
           </div>
         </div>
 
-        <div className="mt-4 mb-3 flex items-center justify-between text-xs text-slate-600">
+        <div className="mt-4 mb-3 flex items-center justify-between text-xs text-[#64748B] dark:text-slate-400">
           <span>
-            <strong>{reorderQueue.length}</strong> of {ropAnalysis.length} SKUs
+            <strong className="tabular-nums text-[#0F172A] dark:text-white">{reorderQueue.length}</strong> of {ropAnalysis.length} SKUs
             are at or below their dynamic Reorder Point
           </span>
-          <span className="text-slate-400">
+          <span className="text-[#94A3B8] dark:text-slate-500">
             Showing all SKUs ordered by urgency
           </span>
         </div>
 
         {ropChartData.length > 0 && (
-          <div className="my-4 rounded-xl border border-slate-100 bg-slate-50/70 p-4">
-            <p className="mb-2 text-xs font-semibold text-slate-700">
+          <div className="my-4 rounded-xl border border-[#E2E8F0] bg-[#F8FAFC] p-4 dark:border-[#1E293B] dark:bg-[#090D16]">
+            <p className="mb-2 text-xs font-semibold text-[#0F172A] dark:text-white">
               Reorder Urgency: Current Stock vs. Dynamic ROP (Top 8)
             </p>
             <div className="h-52 w-full">
@@ -262,26 +275,27 @@ export default function RopMarkdownTab({
                   layout="vertical"
                   margin={{ top: 4, right: 20, left: 20, bottom: 4 }}
                 >
-                  <CartesianGrid strokeDasharray="3 3" stroke="#e2e8f0" />
-                  <XAxis type="number" tick={{ fontSize: 11, fill: "#64748b" }} />
+                  <CartesianGrid strokeDasharray="3 3" stroke={gridStroke} />
+                  <XAxis type="number" tick={{ fontSize: 11, fill: tickColor }} />
                   <YAxis
                     type="category"
                     dataKey="name"
                     width={135}
-                    tick={{ fontSize: 11, fill: "#475569" }}
+                    tick={{ fontSize: 11, fill: tickColor }}
                   />
                   <Tooltip
                     contentStyle={{
-                      backgroundColor: "#0f172a",
+                      backgroundColor: "rgba(15, 23, 42, 0.94)",
                       border: "none",
                       borderRadius: "10px",
                       color: "#f8fafc",
                       fontSize: "12px",
+                      fontVariantNumeric: "tabular-nums",
                     }}
                   />
                   <Legend wrapperStyle={{ fontSize: "11px" }} />
-                  <Bar dataKey="currentStock" name="Current Stock" fill="#0ea5e9" radius={[0, 4, 4, 0]} barSize={10} />
-                  <Bar dataKey="rop" name="Dynamic ROP" fill="#e11d48" radius={[0, 4, 4, 0]} barSize={10} />
+                  <Bar dataKey="currentStock" name="Current Stock" fill={navyBar} radius={[0, 4, 4, 0]} barSize={10} />
+                  <Bar dataKey="rop" name="Dynamic ROP" fill={crimsonBar} radius={[0, 4, 4, 0]} barSize={10} />
                 </BarChart>
               </ResponsiveContainer>
             </div>
@@ -289,8 +303,8 @@ export default function RopMarkdownTab({
         )}
 
         <div className="overflow-x-auto">
-          <table className="min-w-full divide-y divide-slate-200 text-left text-xs">
-            <thead className="bg-slate-50 font-semibold uppercase tracking-wider text-slate-500">
+          <table className="min-w-full divide-y divide-[#E2E8F0] text-left text-xs dark:divide-[#1E293B]">
+            <thead className="bg-[#F8FAFC] font-semibold uppercase tracking-wider text-[#64748B] dark:bg-[#090D16] dark:text-slate-400">
               <tr>
                 <th className="px-4 py-3">Product / ABC-XYZ</th>
                 <th className="px-4 py-3">Avg Daily</th>
@@ -301,90 +315,89 @@ export default function RopMarkdownTab({
                 <th className="px-4 py-3 text-right">Action</th>
               </tr>
             </thead>
-            <tbody className="divide-y divide-slate-100">
+            <tbody className="divide-y divide-[#E2E8F0] dark:divide-[#1E293B]">
               {ropAnalysis.map((item) => (
-                <tr key={`${item.store_id || "default"}::${item.product_id}`} className="hover:bg-slate-50">
+                <tr key={`${item.store_id || "default"}::${item.product_id}`} className="hover:bg-[#F8FAFC] dark:hover:bg-slate-800/40">
                   <td className="px-4 py-3">
-                    <div className="flex flex-wrap items-center gap-1.5 font-semibold text-slate-900">
+                    <div className="flex flex-wrap items-center gap-1.5 font-semibold text-[#0F172A] dark:text-white">
                       <span>{item.product_name}</span>
                       {showStoreBadge && item.store_name && (
-                        <span className="rounded-full bg-slate-100 px-2 py-0.5 text-[10px] font-medium text-slate-600">
+                        <span className="rounded-full border border-[#E2E8F0] bg-[#F8FAFC] px-2 py-0.5 text-[10px] font-medium text-[#475569] dark:border-[#1E293B] dark:bg-[#090D16] dark:text-slate-300">
                           {item.store_name}
                         </span>
                       )}
                     </div>
-                    <div className="mt-0.5 flex items-center gap-1.5 font-mono text-[11px] text-slate-400">
+                    <div className="mt-0.5 flex items-center gap-1.5 font-mono text-[11px] text-[#94A3B8] dark:text-slate-500">
                       <span>{item.product_id}</span>
                       {item.abc_xyz_label && (
-                        <span className="rounded bg-slate-100 px-1.5 py-0.5 font-sans text-[10px] font-semibold text-slate-700">
+                        <span className="rounded bg-slate-100 px-1.5 py-0.5 font-sans text-[10px] font-semibold text-[#475569] dark:bg-slate-800 dark:text-slate-300">
                           {item.abc_xyz_label}
                         </span>
                       )}
                     </div>
                   </td>
-                  <td className="px-4 py-3 font-medium text-slate-700">
+                  <td className="px-4 py-3 font-medium tabular-nums text-[#475569] dark:text-slate-300">
                     {item.avg_daily_demand} /day
                   </td>
-                  <td className="px-4 py-3 text-slate-600">
+                  <td className="px-4 py-3 tabular-nums text-[#64748B] dark:text-slate-400">
                     {item.dynamicSafetyStock} units ({item.effectiveSafetyPct}%)
                   </td>
-                  <td className="px-4 py-3 font-bold text-indigo-700">
+                  <td className="px-4 py-3 font-bold tabular-nums text-[#0D9488] dark:text-teal-400">
                     {item.dynamicRop} units
                   </td>
-                  <td className="px-4 py-3 font-semibold text-slate-900">
+                  <td className="px-4 py-3 font-semibold tabular-nums text-[#0F172A] dark:text-white">
                     {item.current_stock} units
                   </td>
                   <td className="px-4 py-3">
                     {item.triggersReorder ? (
-                      <span className="inline-flex items-center gap-1 rounded-full bg-rose-50 px-2.5 py-0.5 font-semibold text-rose-700 ring-1 ring-rose-600/20">
+                      <span className="inline-flex items-center gap-1 rounded-full bg-rose-50 px-2.5 py-0.5 font-semibold tabular-nums text-[#E11D48] ring-1 ring-rose-200 dark:bg-rose-500/15 dark:text-rose-400 dark:ring-rose-500/30">
                         <AlertCircle className="h-3 w-3" />
                         Below ROP (-{item.shortfall})
                       </span>
                     ) : (
-                      <span className="inline-flex items-center gap-1 rounded-full bg-emerald-50 px-2.5 py-0.5 font-semibold text-emerald-700 ring-1 ring-emerald-600/20">
+                      <span className="inline-flex items-center gap-1 rounded-full bg-teal-50 px-2.5 py-0.5 font-semibold text-[#0D9488] ring-1 ring-teal-200 dark:bg-teal-500/15 dark:text-teal-300 dark:ring-teal-500/30">
                         <CheckCircle2 className="h-3 w-3" />
                         Sufficient
                       </span>
                     )}
                   </td>
                   <td className="px-4 py-3 text-right">
-                    <button
-                      type="button"
+                    <TactileButton
                       onClick={() => onOpenPoModal(item)}
                       className={`inline-flex items-center gap-1 rounded-lg px-2.5 py-1.5 font-semibold transition ${
                         item.triggersReorder
-                          ? "bg-indigo-600 text-white hover:bg-indigo-500"
-                          : "border border-slate-200 text-slate-600 hover:bg-slate-100"
+                          ? "bg-[#0F172A] text-white hover:bg-[#1E293B] dark:bg-teal-500 dark:text-[#090D16] dark:hover:bg-teal-400"
+                          : "border border-[#E2E8F0] text-[#475569] hover:bg-slate-100 dark:border-[#1E293B] dark:text-slate-300 dark:hover:bg-slate-800"
                       }`}
                     >
                       <FilePlus2 className="h-3.5 w-3.5" />
                       Generate PO
-                    </button>
+                    </TactileButton>
                   </td>
                 </tr>
               ))}
             </tbody>
           </table>
         </div>
-      </section>
+      </SpotlightSurface>
 
       {/* AI Dead-Stock Rescue Bundles */}
       {bundles?.length > 0 && (
-        <section className="rounded-2xl border border-indigo-200 bg-gradient-to-br from-white to-indigo-50/40 p-6 shadow-sm">
+        <SpotlightSurface hoverLift={false} className="p-6">
           <div className="mb-5 flex flex-wrap items-center justify-between gap-3">
             <div className="flex items-center gap-2">
-              <Boxes className="h-5 w-5 text-indigo-600" />
+              <Boxes className="h-4 w-4 text-[#0D9488] dark:text-teal-400" />
               <div>
-                <h2 className="text-base font-semibold text-slate-900">
+                <h2 className="text-sm font-bold text-[#0F172A] dark:text-white">
                   AI Dead-Stock Rescue Bundles (Cross-Sell Optimizer)
                 </h2>
-                <p className="text-xs text-slate-500">
+                <p className="text-xs text-[#64748B] dark:text-slate-400">
                   Pairs slow-moving inventory with high-velocity star products
                   using demand vector affinity
                 </p>
               </div>
             </div>
-            <span className="rounded-full bg-indigo-100 px-3 py-1 text-xs font-semibold text-indigo-700">
+            <span className="rounded-full border border-[#E2E8F0] bg-[#F8FAFC] px-3 py-1 text-xs font-semibold tabular-nums text-[#0F172A] dark:border-[#1E293B] dark:bg-[#090D16] dark:text-white">
               {bundles.length} AI Bundles Generated
             </span>
           </div>
@@ -396,44 +409,43 @@ export default function RopMarkdownTab({
               return (
                 <div
                   key={bKey}
-                  className="flex flex-col justify-between rounded-xl border border-indigo-200/80 bg-white p-5 shadow-sm"
+                  className="flex flex-col justify-between rounded-xl border border-[#E2E8F0] bg-[#F8FAFC] p-5 dark:border-[#1E293B] dark:bg-[#090D16]"
                 >
                   <div>
                     <div className="flex items-center justify-between gap-2">
-                      <span className="font-mono text-xs font-bold text-indigo-600">
+                      <span className="font-mono text-xs font-bold text-[#0F172A] dark:text-white">
                         {b.bundle_id}
                         {showStoreBadge && b.store_name ? ` · ${b.store_name}` : ""}
                       </span>
-                      <span className="rounded-full bg-emerald-50 px-2.5 py-0.5 text-[11px] font-semibold text-emerald-700 ring-1 ring-emerald-600/20">
-                        {b.affinity_score_pct}% Affinity Match
+                      <span className="rounded-full border border-teal-200 bg-teal-50 px-2.5 py-0.5 text-[11px] font-semibold tabular-nums text-[#0D9488] dark:border-teal-500/30 dark:bg-teal-500/15 dark:text-teal-300">
+                        {b.affinity_score_pct}% Affinity
                       </span>
                     </div>
 
                     <div className="mt-3 space-y-1.5 text-xs">
-                      <div className="rounded-lg bg-violet-50 px-2.5 py-1.5 font-medium text-violet-900">
-                        Slow-Mover: <strong>{b.overstock_product_name}</strong>
+                      <div className="rounded-lg border border-[#E2E8F0] bg-white px-2.5 py-1.5 font-medium text-[#475569] dark:border-[#1E293B] dark:bg-[#0F172A] dark:text-slate-300">
+                        Slow-Mover: <strong className="text-[#0F172A] dark:text-white">{b.overstock_product_name}</strong>
                       </div>
-                      <div className="rounded-lg bg-indigo-50 px-2.5 py-1.5 font-medium text-indigo-900">
-                        Star Partner: <strong>{b.partner_product_name}</strong>
+                      <div className="rounded-lg border border-[#E2E8F0] bg-white px-2.5 py-1.5 font-medium text-[#475569] dark:border-[#1E293B] dark:bg-[#0F172A] dark:text-slate-300">
+                        Star Partner: <strong className="text-[#0D9488] dark:text-teal-400">{b.partner_product_name}</strong>
                       </div>
                     </div>
 
-                    <p className="mt-3 text-xs leading-relaxed text-slate-600">
+                    <p className="mt-3 text-xs leading-relaxed text-[#64748B] dark:text-slate-400">
                       {b.pitch}
                     </p>
                   </div>
 
-                  <div className="mt-4 flex items-center justify-between border-t border-slate-100 pt-3">
-                    <div>
-                      <span className="text-sm font-bold text-slate-900">
+                  <div className="mt-4 flex items-center justify-between border-t border-[#E2E8F0] pt-3 dark:border-[#1E293B]">
+                    <div className="tabular-nums">
+                      <span className="text-sm font-bold text-[#0F172A] dark:text-white">
                         {formatCurrency(b.bundle_price)}
                       </span>{" "}
-                      <span className="text-xs text-slate-400 line-through">
+                      <span className="text-xs text-[#94A3B8] line-through dark:text-slate-500">
                         {formatCurrency(b.original_combined_price)}
                       </span>
                     </div>
-                    <button
-                      type="button"
+                    <TactileButton
                       onClick={() =>
                         setActivatedBundles((prev) => ({
                           ...prev,
@@ -442,8 +454,8 @@ export default function RopMarkdownTab({
                       }
                       className={`inline-flex items-center gap-1 rounded-lg px-3 py-1.5 text-xs font-semibold transition ${
                         active
-                          ? "bg-emerald-50 text-emerald-700 ring-1 ring-emerald-600/20"
-                          : "bg-indigo-600 text-white hover:bg-indigo-500"
+                          ? "border border-teal-200 bg-teal-50 text-[#0D9488] dark:border-teal-500/30 dark:bg-teal-500/15 dark:text-teal-300"
+                          : "bg-[#0F172A] text-white hover:bg-[#1E293B] dark:bg-teal-500 dark:text-[#090D16] dark:hover:bg-teal-400"
                       }`}
                     >
                       {active ? (
@@ -454,45 +466,45 @@ export default function RopMarkdownTab({
                       ) : (
                         "Launch Bundle"
                       )}
-                    </button>
+                    </TactileButton>
                   </div>
                 </div>
               );
             })}
           </div>
-        </section>
+        </SpotlightSurface>
       )}
 
       {/* Margin-Optimal Dynamic Markdown Optimizer Section */}
-      <section className="rounded-2xl border border-slate-200 bg-white p-6 shadow-sm">
+      <SpotlightSurface hoverLift={false} className="p-6">
         <div className="mb-5 flex flex-wrap items-center justify-between gap-3">
           <div>
             <div className="flex items-center gap-2">
-              <Percent className="h-5 w-5 text-violet-600" />
-              <h2 className="text-base font-semibold text-slate-900">
+              <Percent className="h-4 w-4 text-[#0D9488] dark:text-teal-400" />
+              <h2 className="text-sm font-bold text-[#0F172A] dark:text-white">
                 Margin-Optimal Dynamic Markdown Optimizer
               </h2>
             </div>
-            <p className="mt-1 text-xs text-slate-500">
+            <p className="mt-1 text-xs text-[#64748B] dark:text-slate-400">
               Elasticity-optimized clearance discounts maximizing 14-day cash
               recovery on slow-moving inventory
             </p>
           </div>
-          <span className="rounded-full bg-violet-50 px-3 py-1 text-xs font-semibold text-violet-700 ring-1 ring-violet-600/20">
+          <span className="rounded-full border border-[#E2E8F0] bg-[#F8FAFC] px-3 py-1 text-xs font-semibold tabular-nums text-[#0F172A] dark:border-[#1E293B] dark:bg-[#090D16] dark:text-white">
             {overstockItems.length} Markdown Candidates
           </span>
         </div>
 
         {overstockItems.length === 0 ? (
-          <div className="rounded-xl border border-dashed border-slate-200 bg-slate-50 p-8 text-center text-sm text-slate-500">
+          <div className="rounded-xl border border-dashed border-[#CBD5E1] bg-[#F8FAFC] p-8 text-center text-sm text-[#64748B] dark:border-[#1E293B] dark:bg-[#090D16] dark:text-slate-400">
             No slow-moving or overstock SKUs detected right now. Inventory
             turnover looks healthy!
           </div>
         ) : (
           <div className="space-y-5">
             {markdownChartData.length > 0 && (
-              <div className="rounded-xl border border-violet-100 bg-violet-50/40 p-4">
-                <p className="mb-2 text-xs font-semibold text-violet-950">
+              <div className="rounded-xl border border-[#E2E8F0] bg-[#F8FAFC] p-4 dark:border-[#1E293B] dark:bg-[#090D16]">
+                <p className="mb-2 text-xs font-semibold text-[#0F172A] dark:text-white">
                   Clearance Impact: Excess Stock Value vs. Projected 14d Cash Recovery ($)
                 </p>
                 <div className="h-52 w-full">
@@ -501,22 +513,23 @@ export default function RopMarkdownTab({
                       data={markdownChartData}
                       margin={{ top: 6, right: 20, left: 0, bottom: 4 }}
                     >
-                      <CartesianGrid strokeDasharray="3 3" stroke="#e2e8f0" />
-                      <XAxis dataKey="name" tick={{ fontSize: 10, fill: "#64748b" }} />
-                      <YAxis tick={{ fontSize: 11, fill: "#64748b" }} tickFormatter={(v) => `$${v}`} />
+                      <CartesianGrid strokeDasharray="3 3" stroke={gridStroke} />
+                      <XAxis dataKey="name" tick={{ fontSize: 10, fill: tickColor }} />
+                      <YAxis tick={{ fontSize: 11, fill: tickColor }} tickFormatter={(v) => `$${v}`} />
                       <Tooltip
                         formatter={(v) => formatCurrency(v)}
                         contentStyle={{
-                          backgroundColor: "#0f172a",
+                          backgroundColor: "rgba(15, 23, 42, 0.94)",
                           border: "none",
                           borderRadius: "10px",
                           color: "#f8fafc",
                           fontSize: "12px",
+                          fontVariantNumeric: "tabular-nums",
                         }}
                       />
                       <Legend wrapperStyle={{ fontSize: "11px" }} />
-                      <Bar dataKey="excessValue" name="Tied-Up Excess Value" fill="#94a3b8" radius={[4, 4, 0, 0]} />
-                      <Bar dataKey="cashRecovery" name="14d Cash Recovery" fill="#7c3aed" radius={[4, 4, 0, 0]} />
+                      <Bar dataKey="excessValue" name="Tied-Up Excess Value" fill="#64748B" radius={[4, 4, 0, 0]} />
+                      <Bar dataKey="cashRecovery" name="14d Cash Recovery" fill={tealBar} radius={[4, 4, 0, 0]} />
                     </BarChart>
                   </ResponsiveContainer>
                 </div>
@@ -530,53 +543,53 @@ export default function RopMarkdownTab({
               return (
               <div
                 key={mdKey}
-                className="flex flex-col justify-between rounded-xl border border-violet-200 bg-gradient-to-br from-white to-violet-50/40 p-5"
+                className="flex flex-col justify-between rounded-xl border border-[#E2E8F0] bg-[#F8FAFC] p-5 dark:border-[#1E293B] dark:bg-[#090D16]"
               >
                 <div>
                   <div className="flex items-start justify-between gap-2">
                     <div>
-                      <h3 className="text-sm font-semibold text-slate-900">
+                      <h3 className="text-sm font-semibold text-[#0F172A] dark:text-white">
                         {item.product_name}
                       </h3>
-                      <p className="font-mono text-xs text-slate-500">
+                      <p className="font-mono text-xs text-[#64748B] dark:text-slate-400">
                         {item.product_id}
                         {showStoreBadge && item.store_name ? ` · ${item.store_name}` : ""}
                       </p>
                     </div>
-                    <span className="inline-flex items-center gap-1 rounded-full bg-violet-600 px-2.5 py-0.5 text-xs font-bold text-white">
+                    <span className="inline-flex items-center gap-1 rounded-full bg-[#0F172A] px-2.5 py-0.5 text-xs font-bold tabular-nums text-white dark:bg-teal-500 dark:text-[#090D16]">
                       <Tag className="h-3 w-3" />
                       {item.suggested_discount_pct}% OFF
                     </span>
                   </div>
 
-                  <p className="mt-2 text-xs font-medium text-violet-700">
+                  <p className="mt-2 text-xs font-medium text-[#0D9488] dark:text-teal-400">
                     {item.markdown_reason}
                   </p>
 
-                  <div className="mt-4 grid grid-cols-2 gap-3 rounded-lg bg-white/90 p-3 text-xs ring-1 ring-slate-200/70">
+                  <div className="mt-4 grid grid-cols-2 gap-3 rounded-lg border border-[#E2E8F0] bg-white p-3 text-xs tabular-nums dark:border-[#1E293B] dark:bg-[#0F172A]">
                     <div>
-                      <span className="text-slate-500">14d Cash Recovery</span>
-                      <p className="font-bold text-emerald-700">
+                      <span className="text-[#64748B] dark:text-slate-400">14d Cash Recovery</span>
+                      <p className="font-bold text-[#0D9488] dark:text-teal-400">
                         {formatCurrency(item.projected_cash_recovery || 0)}
                       </p>
                     </div>
                     <div>
-                      <span className="text-slate-500">Projected Cleared</span>
-                      <p className="font-bold text-slate-900">
+                      <span className="text-[#64748B] dark:text-slate-400">Projected Cleared</span>
+                      <p className="font-bold text-[#0F172A] dark:text-white">
                         {item.projected_clearance_units || item.excess_units} units
                       </p>
                     </div>
                     <div>
-                      <span className="text-slate-500">Days Saved</span>
-                      <p className="font-bold text-indigo-700">
+                      <span className="text-[#64748B] dark:text-slate-400">Days Saved</span>
+                      <p className="font-bold text-[#0F172A] dark:text-white">
                         -{item.days_saved || 0} days cover
                       </p>
                     </div>
                     <div>
-                      <span className="text-slate-500">Optimal Price</span>
-                      <p className="font-bold text-slate-900">
+                      <span className="text-[#64748B] dark:text-slate-400">Optimal Price</span>
+                      <p className="font-bold text-[#0F172A] dark:text-white">
                         {formatCurrency(item.markdown_price)}{" "}
-                        <span className="font-normal text-slate-400 line-through">
+                        <span className="font-normal text-[#94A3B8] line-through dark:text-slate-500">
                           {formatCurrency(item.price)}
                         </span>
                       </p>
@@ -586,26 +599,25 @@ export default function RopMarkdownTab({
 
                 <div className="mt-4 pt-2">
                   {item.markdown_applied ? (
-                    <div className="flex items-center justify-center gap-1.5 rounded-lg bg-emerald-50 py-2 text-xs font-semibold text-emerald-700 ring-1 ring-emerald-600/20">
+                    <div className="flex items-center justify-center gap-1.5 rounded-lg border border-teal-200 bg-teal-50 py-2 text-xs font-semibold text-[#0D9488] dark:border-teal-500/30 dark:bg-teal-500/15 dark:text-teal-300">
                       <CheckCircle2 className="h-4 w-4" />
                       Markdown Applied
                     </div>
                   ) : (
-                    <button
-                      type="button"
+                    <TactileButton
                       onClick={() => onApplyMarkdown(item.product_id, item.store_id)}
                       disabled={isApplying}
-                      className="inline-flex w-full items-center justify-center gap-1.5 rounded-lg bg-violet-600 px-3 py-2 text-xs font-semibold text-white transition hover:bg-violet-500 disabled:opacity-50"
+                      className="inline-flex w-full items-center justify-center gap-1.5 rounded-lg bg-[#0F172A] px-3 py-2 text-xs font-semibold text-white transition hover:bg-[#1E293B] disabled:opacity-50 dark:bg-teal-500 dark:text-[#090D16] dark:hover:bg-teal-400"
                     >
                       {isApplying ? (
                         <Loader2 className="h-3.5 w-3.5 animate-spin" />
                       ) : (
-                        <Sparkles className="h-3.5 w-3.5" />
+                        <Sparkles className="h-3.5 w-3.5 text-[#0D9488] dark:text-[#090D16]" />
                       )}
                       {isApplying
                         ? "Applying..."
                         : `Apply ${item.suggested_discount_pct}% Optimal Markdown`}
-                    </button>
+                    </TactileButton>
                   )}
                 </div>
               </div>
@@ -614,33 +626,33 @@ export default function RopMarkdownTab({
             </div>
           </div>
         )}
-      </section>
+      </SpotlightSurface>
 
       {/* Purchase Orders History */}
-      <section className="rounded-2xl border border-slate-200 bg-white p-6 shadow-sm">
+      <SpotlightSurface hoverLift={false} className="p-6">
         <div className="mb-4 flex flex-wrap items-center justify-between gap-2">
           <div className="flex items-center gap-2">
-            <ClipboardList className="h-5 w-5 text-slate-700" />
-            <h2 className="text-base font-semibold text-slate-900">
+            <ClipboardList className="h-4 w-4 text-[#0D9488] dark:text-teal-400" />
+            <h2 className="text-sm font-bold text-[#0F172A] dark:text-white">
               Recent Purchase Orders
             </h2>
           </div>
           {datasetName && (
-            <span className="rounded-full bg-slate-100 px-3 py-1 text-xs font-medium text-slate-600">
-              Active CSV: <strong className="text-slate-900">{datasetName}</strong>
+            <span className="rounded-full border border-[#E2E8F0] bg-[#F8FAFC] px-3 py-1 text-xs font-medium text-[#64748B] dark:border-[#1E293B] dark:bg-[#090D16] dark:text-slate-400">
+              Active CSV: <strong className="text-[#0F172A] dark:text-white">{datasetName}</strong>
             </span>
           )}
         </div>
 
         {!purchaseOrders?.length ? (
-          <p className="text-xs text-slate-500">
+          <p className="text-xs text-[#64748B] dark:text-slate-400">
             No Purchase Orders created yet. Click &ldquo;Generate PO&rdquo; on
             any low-stock SKU to create one.
           </p>
         ) : (
           <div className="overflow-x-auto">
-            <table className="min-w-full divide-y divide-slate-200 text-left text-xs">
-              <thead className="bg-slate-50 font-semibold uppercase text-slate-500">
+            <table className="min-w-full divide-y divide-[#E2E8F0] text-left text-xs dark:divide-[#1E293B]">
+              <thead className="bg-[#F8FAFC] font-semibold uppercase text-[#64748B] dark:bg-[#090D16] dark:text-slate-400">
                 <tr>
                   <th className="px-4 py-3">PO #</th>
                   <th className="px-4 py-3">Product</th>
@@ -650,26 +662,26 @@ export default function RopMarkdownTab({
                   <th className="px-4 py-3">Status</th>
                 </tr>
               </thead>
-              <tbody className="divide-y divide-slate-100">
+              <tbody className="divide-y divide-[#E2E8F0] dark:divide-[#1E293B]">
                 {purchaseOrders.map((po) => (
                   <tr key={po._id || po.po_number}>
-                    <td className="px-4 py-3 font-mono font-semibold text-slate-900">
+                    <td className="px-4 py-3 font-mono font-semibold text-[#0F172A] dark:text-white">
                       {po.po_number}
                     </td>
-                    <td className="px-4 py-3">
+                    <td className="px-4 py-3 text-[#0F172A] dark:text-slate-200">
                       {po.product_name}{" "}
-                      <span className="text-slate-400">
+                      <span className="text-[#94A3B8] dark:text-slate-500">
                         ({po.product_id}
                         {po.store_name ? ` · ${po.store_name}` : ""})
                       </span>
                     </td>
-                    <td className="px-4 py-3 font-semibold">
+                    <td className="px-4 py-3 font-semibold tabular-nums text-[#0F172A] dark:text-white">
                       {formatNumber(po.order_qty)} units
                     </td>
-                    <td className="px-4 py-3">
+                    <td className="px-4 py-3 tabular-nums text-[#0F172A] dark:text-slate-200">
                       {formatCurrency(po.estimated_cost)}
                     </td>
-                    <td className="px-4 py-3 text-slate-600">
+                    <td className="px-4 py-3 text-[#64748B] dark:text-slate-400">
                       {po.supplier_name}
                     </td>
                     <td className="px-4 py-3">
@@ -677,7 +689,7 @@ export default function RopMarkdownTab({
                         className={`rounded-full px-2.5 py-0.5 font-semibold ${
                           po.status === "RECEIVED"
                             ? getStatusBadgeClasses("HEALTHY")
-                            : "bg-indigo-50 text-indigo-700 ring-1 ring-indigo-600/20"
+                            : "bg-slate-100 text-[#0F172A] ring-1 ring-slate-300 dark:bg-slate-800 dark:text-slate-200 dark:ring-slate-700"
                         }`}
                       >
                         {po.status}
@@ -689,7 +701,7 @@ export default function RopMarkdownTab({
             </table>
           </div>
         )}
-      </section>
-    </div>
+      </SpotlightSurface>
+    </BlurFadeUpBlock>
   );
 }

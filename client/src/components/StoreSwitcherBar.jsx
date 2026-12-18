@@ -1,146 +1,135 @@
 import {
   Building2,
+  ChevronDown,
   Globe,
   Loader2,
   MapPin,
   Plus,
   Sparkles,
+  Tag,
   Trash2,
 } from "lucide-react";
-import { formatCurrency } from "../utils/formatters";
+import { FadeDownBlock, TactileButton } from "./MotionPrimitives";
 
 export default function StoreSwitcherBar({
-  stores,
-  storeComparison,
+  stores = [],
   activeStoreId,
   onSelectStore,
+  categoryFilter = "ALL",
+  onChangeCategory,
+  categoryOptions = [],
+  regionFilter = "ALL",
+  onChangeRegion,
+  regionOptions = [],
   onOpenAddStore,
   onLoadNetworkDemo,
   onDeleteStore,
   loadingNetwork,
 }) {
-  const compMap = new Map(
-    (storeComparison || []).map((s) => [s.store_id, s])
-  );
+  const activeStore = stores.find((s) => s.store_id === activeStoreId);
+
+  const selectClass =
+    "cursor-pointer appearance-none rounded-full border border-[#E2E8F0] bg-white py-1.5 pl-8 pr-8 text-xs font-medium text-[#0F172A] transition hover:border-slate-300 focus:border-[#0F172A] focus:outline-none dark:border-[#1E293B] dark:bg-[#0F172A] dark:text-slate-100 dark:hover:border-slate-700 dark:focus:border-teal-400";
 
   return (
-    <section className="mb-5 rounded-2xl border border-slate-200 bg-white p-3.5 shadow-sm">
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <div className="flex flex-wrap items-center gap-2">
-          <span className="inline-flex items-center gap-1.5 px-1.5 text-[11px] font-semibold uppercase tracking-wider text-slate-500">
-            <Building2 className="h-3.5 w-3.5 text-indigo-600" />
-            Stores:
-          </span>
-
-          {/* All Stores Network pill */}
-          {stores.length > 1 && (
-            <button
-              type="button"
-              onClick={() => onSelectStore("ALL")}
-              className={`inline-flex items-center gap-2 rounded-xl border px-3 py-1.5 text-xs font-semibold transition ${
-                activeStoreId === "ALL"
-                  ? "border-slate-900 bg-slate-900 text-white shadow-sm"
-                  : "border-slate-200 bg-slate-50 text-slate-700 hover:border-slate-300 hover:bg-slate-100"
-              }`}
-            >
-              <Globe className="h-3.5 w-3.5 text-indigo-400" />
-              <span>All Stores ({stores.length})</span>
-            </button>
+    <FadeDownBlock className="mb-5 flex flex-wrap items-center justify-between gap-3 border-b border-[#E2E8F0] pb-4 dark:border-[#1E293B]">
+      {/* Left: Pill-Shaped Filter Dropdowns */}
+      <div className="flex flex-wrap items-center gap-2.5">
+        <div className="relative inline-flex items-center">
+          {activeStoreId === "ALL" ? (
+            <Globe className="pointer-events-none absolute left-3 h-3.5 w-3.5 text-[#0D9488] dark:text-teal-400" />
+          ) : (
+            <Building2 className="pointer-events-none absolute left-3 h-3.5 w-3.5 text-[#475569] dark:text-slate-400" />
           )}
-
-          {/* Individual Store Pills */}
-          {stores.map((store) => {
-            const isActive = activeStoreId === store.store_id;
-            const stats = compMap.get(store.store_id);
-            const skuCount = stats?.total_products || 0;
-            const criticalCount = stats?.critical_count || 0;
-
-            return (
-              <div
-                key={store.store_id}
-                className={`group inline-flex items-center rounded-xl border transition ${
-                  isActive
-                    ? "border-indigo-600 bg-indigo-50/90 text-indigo-950 shadow-sm ring-1 ring-indigo-600/20"
-                    : "border-slate-200 bg-white text-slate-700 hover:border-indigo-300 hover:bg-slate-50"
-                }`}
-              >
-                <button
-                  type="button"
-                  onClick={() => onSelectStore(store.store_id)}
-                  className="inline-flex items-center gap-2 px-3 py-1.5 text-left text-xs"
-                >
-                  <span
-                    className="h-2.5 w-2.5 shrink-0 rounded-full"
-                    style={{ backgroundColor: store.color || "#4f46e5" }}
-                  />
-                  <div>
-                    <div className="flex items-center gap-1.5 font-semibold">
-                      <span>{store.name}</span>
-                      {criticalCount > 0 && (
-                        <span className="rounded-full bg-rose-500 px-1.5 py-0.2 text-[10px] font-bold text-white">
-                          {criticalCount}
-                        </span>
-                      )}
-                    </div>
-                    <div className="flex items-center gap-1 text-[10px] text-slate-500">
-                      <MapPin className="h-2.5 w-2.5" />
-                      <span>{store.location}</span>
-                      {skuCount > 0 && (
-                        <>
-                          <span>·</span>
-                          <span>{skuCount} SKUs</span>
-                          <span>·</span>
-                          <span>{formatCurrency(stats.total_inventory_value)}</span>
-                        </>
-                      )}
-                    </div>
-                  </div>
-                </button>
-
-                {stores.length > 1 && (
-                  <button
-                    type="button"
-                    title={`Remove ${store.name}`}
-                    onClick={(e) => {
-                      e.stopPropagation();
-                      onDeleteStore(store);
-                    }}
-                    className="mr-1.5 rounded-lg p-1 text-slate-400 opacity-60 transition hover:bg-rose-50 hover:text-rose-600 group-hover:opacity-100"
-                  >
-                    <Trash2 className="h-3 w-3" />
-                  </button>
-                )}
-              </div>
-            );
-          })}
-        </div>
-
-        {/* Store Actions */}
-        <div className="flex flex-wrap items-center gap-2">
-          <button
-            type="button"
-            onClick={onLoadNetworkDemo}
-            disabled={loadingNetwork}
-            className="inline-flex items-center gap-1.5 rounded-xl border border-emerald-200 bg-emerald-50 px-3 py-1.5 text-xs font-semibold text-emerald-700 transition hover:bg-emerald-100 disabled:opacity-50"
+          <select
+            aria-label="Filter by Store"
+            value={activeStoreId || "ALL"}
+            onChange={(e) => onSelectStore(e.target.value)}
+            className={selectClass}
           >
-            {loadingNetwork ? (
-              <Loader2 className="h-3.5 w-3.5 animate-spin" />
-            ) : (
-              <Sparkles className="h-3.5 w-3.5" />
+            {stores.length > 1 && (
+              <option value="ALL">All Stores ({stores.length})</option>
             )}
-            {stores.length < 3 ? "Load 3-Store Demo" : "Refresh Demo Network"}
-          </button>
-
-          <button
-            type="button"
-            onClick={onOpenAddStore}
-            className="inline-flex items-center gap-1.5 rounded-xl bg-slate-900 px-3 py-1.5 text-xs font-semibold text-white shadow-sm transition hover:bg-indigo-600"
-          >
-            <Plus className="h-3.5 w-3.5" />
-            Add Store
-          </button>
+            {stores.map((store) => (
+              <option key={store.store_id} value={store.store_id}>
+                {store.name}
+              </option>
+            ))}
+          </select>
+          <ChevronDown className="pointer-events-none absolute right-2.5 h-3.5 w-3.5 text-[#94A3B8]" />
         </div>
+
+        <div className="relative inline-flex items-center">
+          <Tag className="pointer-events-none absolute left-3 h-3.5 w-3.5 text-[#475569] dark:text-slate-400" />
+          <select
+            aria-label="Filter by Category or Cluster"
+            value={categoryFilter}
+            onChange={(e) => onChangeCategory(e.target.value)}
+            className={selectClass}
+          >
+            <option value="ALL">All Categories</option>
+            {categoryOptions.map((opt) => (
+              <option key={opt} value={opt}>
+                {opt}
+              </option>
+            ))}
+          </select>
+          <ChevronDown className="pointer-events-none absolute right-2.5 h-3.5 w-3.5 text-[#94A3B8]" />
+        </div>
+
+        <div className="relative inline-flex items-center">
+          <MapPin className="pointer-events-none absolute left-3 h-3.5 w-3.5 text-[#475569] dark:text-slate-400" />
+          <select
+            aria-label="Filter by Warehouse or Region"
+            value={regionFilter}
+            onChange={(e) => onChangeRegion(e.target.value)}
+            className={selectClass}
+          >
+            <option value="ALL">All Regions</option>
+            {regionOptions.map((loc) => (
+              <option key={loc} value={loc}>
+                {loc}
+              </option>
+            ))}
+          </select>
+          <ChevronDown className="pointer-events-none absolute right-2.5 h-3.5 w-3.5 text-[#94A3B8]" />
+        </div>
+
+        {stores.length > 1 && activeStore && (
+          <TactileButton
+            onClick={() => onDeleteStore(activeStore)}
+            title={`Remove ${activeStore.name}`}
+            className="inline-flex items-center gap-1 rounded-full border border-[#E2E8F0] bg-white px-2.5 py-1.5 text-[11px] font-medium text-[#64748B] transition hover:border-rose-200 hover:bg-rose-50 hover:text-[#E11D48] dark:border-[#1E293B] dark:bg-[#0F172A] dark:text-slate-400 dark:hover:border-rose-500/40 dark:hover:bg-rose-500/10 dark:hover:text-rose-400"
+          >
+            <Trash2 className="h-3 w-3" />
+            <span className="hidden sm:inline">Remove</span>
+          </TactileButton>
+        )}
       </div>
-    </section>
+
+      {/* Right: Store Network Actions */}
+      <div className="flex flex-wrap items-center gap-2">
+        <TactileButton
+          onClick={onLoadNetworkDemo}
+          disabled={loadingNetwork}
+          className="inline-flex items-center gap-1.5 rounded-full border border-[#E2E8F0] bg-white px-3.5 py-1.5 text-xs font-medium text-[#0F172A] transition hover:border-teal-300 hover:bg-teal-50/50 disabled:opacity-50 dark:border-[#1E293B] dark:bg-[#0F172A] dark:text-slate-100 dark:hover:border-teal-500/40 dark:hover:bg-teal-500/10"
+        >
+          {loadingNetwork ? (
+            <Loader2 className="h-3.5 w-3.5 animate-spin text-[#0D9488] dark:text-teal-400" />
+          ) : (
+            <Sparkles className="h-3.5 w-3.5 text-[#0D9488] dark:text-teal-400" />
+          )}
+          {stores.length < 3 ? "Load 3-Store Demo" : "Refresh 3-Store Demo"}
+        </TactileButton>
+
+        <TactileButton
+          onClick={onOpenAddStore}
+          className="inline-flex items-center gap-1.5 rounded-full bg-[#0F172A] px-3.5 py-1.5 text-xs font-semibold text-white transition hover:bg-[#1E293B] dark:bg-teal-500 dark:text-[#090D16] dark:hover:bg-teal-400"
+        >
+          <Plus className="h-3.5 w-3.5" />
+          Add Store
+        </TactileButton>
+      </div>
+    </FadeDownBlock>
   );
 }

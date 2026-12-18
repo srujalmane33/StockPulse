@@ -1,4 +1,5 @@
 import { useMemo, useState } from "react";
+import { motion } from "framer-motion";
 import {
   Area,
   AreaChart,
@@ -14,8 +15,6 @@ import {
   PolarRadiusAxis,
   Radar,
   RadarChart,
-  RadialBar,
-  RadialBarChart,
   ReferenceLine,
   ResponsiveContainer,
   Scatter,
@@ -31,39 +30,52 @@ import {
   BarChart2,
   Compass,
   Grid,
-  Layers,
   PieChart as PieChartIcon,
   ScatterChart as ScatterIcon,
 } from "lucide-react";
-import { formatCurrency, formatNumber } from "../utils/formatters";
+import { useTheme } from "../context/ThemeContext";
+import { formatCurrency } from "../utils/formatters";
+import {
+  BlurFadeUpBlock,
+  EDITORIAL_EASE,
+  SpotlightSurface,
+} from "./MotionPrimitives";
 
-const STATUS_COLORS = {
-  CRITICAL: "#e11d48",
-  WARNING: "#f59e0b",
-  HEALTHY: "#10b981",
-  OVERSTOCK: "#7c3aed",
+const STATUS_COLORS_LIGHT = {
+  CRITICAL: "#E11D48",
+  WARNING: "#64748B",
+  HEALTHY: "#0D9488",
+  OVERSTOCK: "#1E293B",
 };
 
-const ABC_COLORS = {
-  A: "#4f46e5",
-  B: "#0ea5e9",
-  C: "#94a3b8",
+const STATUS_COLORS_DARK = {
+  CRITICAL: "#FB7185",
+  WARNING: "#94A3B8",
+  HEALTHY: "#2DD4BF",
+  OVERSTOCK: "#475569",
 };
 
-const FALLBACK_COLORS = [
-  "#4f46e5",
-  "#0ea5e9",
-  "#10b981",
-  "#f59e0b",
-  "#ec4899",
-  "#8b5cf6",
+const TREEMAP_SLATE_SHADES = [
+  "#0F172A",
+  "#1E293B",
+  "#334155",
+  "#475569",
+  "#0D9488",
+];
+
+const TREEMAP_SLATE_SHADES_DARK = [
+  "#1E293B",
+  "#334155",
+  "#475569",
+  "#0F766E",
+  "#0D9488",
 ];
 
 function DarkTooltipCard({ title, lines }) {
   return (
-    <div className="rounded-xl border border-slate-700 bg-slate-900 px-3 py-2 text-xs text-slate-100 shadow-xl">
+    <div className="rounded-xl border border-white/10 bg-[#0F172A]/95 px-3 py-2 text-xs text-slate-100 shadow-xl backdrop-blur-md">
       <p className="font-semibold text-white">{title}</p>
-      <div className="mt-1 space-y-0.5 text-[11px] text-slate-300">
+      <div className="mt-1 space-y-0.5 text-[11px] tabular-nums text-slate-300">
         {lines.map((line, i) => (
           <p key={i}>{line}</p>
         ))}
@@ -72,17 +84,47 @@ function DarkTooltipCard({ title, lines }) {
   );
 }
 
-function CustomTreemapNode(props) {
-  const { x, y, width, height, name, fill, status, inventory_value, onPick, product_id, store_id } =
-    props;
+function EditorialTreemapNode(props) {
+  const {
+    x,
+    y,
+    width,
+    height,
+    index = 0,
+    name,
+    fill,
+    inventory_value,
+    onPick,
+    product_id,
+    store_id,
+    hoveredNode,
+    setHoveredNode,
+    borderStroke,
+  } = props;
+
   if (width <= 4 || height <= 4) return null;
-  const showText = width > 68 && height > 38;
-  const showValue = width > 82 && height > 54;
+  const nodeKey = `${store_id || "s"}::${product_id || name || index}`;
+  const isHovered = hoveredNode === nodeKey;
+  const isDimmed = hoveredNode && !isHovered;
+  const showText = width > 70 && height > 38;
+  const showValue = width > 84 && height > 54;
 
   return (
-    <g
+    <motion.g
+      initial={{ opacity: 0, scale: 0.94 }}
+      animate={{ opacity: isDimmed ? 0.42 : 1, scale: isHovered ? 1.01 : 1 }}
+      transition={{
+        duration: 0.25,
+        delay: Math.min(index * 0.015, 0.28),
+        ease: EDITORIAL_EASE,
+      }}
+      style={{
+        transformOrigin: `${x + width / 2}px ${y + height / 2}px`,
+        cursor: product_id ? "pointer" : "default",
+      }}
+      onMouseEnter={() => setHoveredNode && setHoveredNode(nodeKey)}
+      onMouseLeave={() => setHoveredNode && setHoveredNode(null)}
       onClick={() => onPick && product_id && onPick(product_id, store_id)}
-      style={{ cursor: product_id ? "pointer" : "default" }}
     >
       <rect
         x={x}
@@ -91,16 +133,16 @@ function CustomTreemapNode(props) {
         height={height}
         rx={6}
         ry={6}
-        fill={fill || STATUS_COLORS[status] || "#4f46e5"}
-        fillOpacity={0.86}
-        stroke="#ffffff"
+        fill={fill || "#0F172A"}
+        fillOpacity={isHovered ? 1 : 0.92}
+        stroke={borderStroke || "#FFFFFF"}
         strokeWidth={2}
       />
       {showText && (
         <text
-          x={x + 8}
-          y={y + 18}
-          fill="#ffffff"
+          x={x + 9}
+          y={y + 19}
+          fill="#FFFFFF"
           fontSize={11}
           fontWeight={600}
         >
@@ -109,16 +151,16 @@ function CustomTreemapNode(props) {
       )}
       {showValue && (
         <text
-          x={x + 8}
-          y={y + 34}
-          fill="#f8fafc"
+          x={x + 9}
+          y={y + 35}
+          fill="#CBD5E1"
           fontSize={10}
-          fillOpacity={0.9}
+          className="tabular-nums"
         >
           {formatCurrency(inventory_value)}
         </text>
       )}
-    </g>
+    </motion.g>
   );
 }
 
@@ -129,13 +171,30 @@ export default function AnalyticsChartsGrid({
   activeStoreId,
   onSelectProduct,
 }) {
+  const { isDark } = useTheme();
   const [donutMode, setDonutMode] = useState("status");
   const [barMode, setBarMode] = useState(
     (stores?.length || 0) > 1 ? "stores" : "sku_gap"
   );
-  const [macroChartStyle, setMacroChartStyle] = useState("area");
+  const [macroChartStyle, setMacroChartStyle] = useState("treemap");
+  const [hoveredTreemapNode, setHoveredTreemapNode] = useState(null);
 
-  const hasMultiStore = (storeComparison || []).filter((s) => s.total_products > 0).length > 1;
+  const STATUS_COLORS = isDark ? STATUS_COLORS_DARK : STATUS_COLORS_LIGHT;
+  const ABC_COLORS = isDark
+    ? { A: "#2DD4BF", B: "#64748B", C: "#475569" }
+    : { A: "#0F172A", B: "#475569", C: "#94A3B8" };
+  const STORE_SERIES_COLORS = isDark
+    ? ["#2DD4BF", "#E2E8F0", "#64748B", "#94A3B8", "#38BDF8", "#A78BFA"]
+    : ["#0F172A", "#0D9488", "#475569", "#64748B", "#1E293B", "#94A3B8"];
+
+  const gridStroke = isDark ? "#1E293B" : "#E2E8F0";
+  const tickColor = isDark ? "#94A3B8" : "#64748B";
+  const tealAccent = isDark ? "#2DD4BF" : "#0D9488";
+  const navyAccent = isDark ? "#CBD5E1" : "#0F172A";
+  const crimsonAccent = isDark ? "#FB7185" : "#E11D48";
+
+  const hasMultiStore =
+    (storeComparison || []).filter((s) => s.total_products > 0).length > 1;
 
   // 1. Donut / Pie data
   const donutData = useMemo(() => {
@@ -149,25 +208,43 @@ export default function AnalyticsChartsGrid({
           name: s.name,
           value: Number(s.total_inventory_value || 0),
           count: s.total_products,
-          color: s.color || FALLBACK_COLORS[idx % FALLBACK_COLORS.length],
+          color: STORE_SERIES_COLORS[idx % STORE_SERIES_COLORS.length],
         }));
     }
 
     if (donutMode === "abc") {
-      const tiers = { A: { count: 0, val: 0 }, B: { count: 0, val: 0 }, C: { count: 0, val: 0 } };
+      const tiers = {
+        A: { count: 0, val: 0 },
+        B: { count: 0, val: 0 },
+        C: { count: 0, val: 0 },
+      };
       for (const p of list) {
         const cls = tiers[p.abc_class] ? p.abc_class : "B";
         tiers[cls].count += 1;
         tiers[cls].val += p.inventory_value || 0;
       }
       return [
-        { name: "Class A (High Rev)", value: Number(tiers.A.val.toFixed(2)), count: tiers.A.count, color: ABC_COLORS.A },
-        { name: "Class B (Core)", value: Number(tiers.B.val.toFixed(2)), count: tiers.B.count, color: ABC_COLORS.B },
-        { name: "Class C (Long Tail)", value: Number(tiers.C.val.toFixed(2)), count: tiers.C.count, color: ABC_COLORS.C },
+        {
+          name: "Class A (High Rev)",
+          value: Number(tiers.A.val.toFixed(2)),
+          count: tiers.A.count,
+          color: ABC_COLORS.A,
+        },
+        {
+          name: "Class B (Core)",
+          value: Number(tiers.B.val.toFixed(2)),
+          count: tiers.B.count,
+          color: ABC_COLORS.B,
+        },
+        {
+          name: "Class C (Long Tail)",
+          value: Number(tiers.C.val.toFixed(2)),
+          count: tiers.C.count,
+          color: ABC_COLORS.C,
+        },
       ].filter((d) => d.count > 0);
     }
 
-    // Risk status breakdown
     const buckets = {
       CRITICAL: { count: 0, val: 0 },
       WARNING: { count: 0, val: 0 },
@@ -180,18 +257,41 @@ export default function AnalyticsChartsGrid({
       buckets[key].val += p.inventory_value || 0;
     }
     return [
-      { name: "Critical (<=5d)", value: buckets.CRITICAL.count, capital: buckets.CRITICAL.val, color: STATUS_COLORS.CRITICAL },
-      { name: "Warning (6-10d)", value: buckets.WARNING.count, capital: buckets.WARNING.val, color: STATUS_COLORS.WARNING },
-      { name: "Healthy", value: buckets.HEALTHY.count, capital: buckets.HEALTHY.val, color: STATUS_COLORS.HEALTHY },
-      { name: "Overstock", value: buckets.OVERSTOCK.count, capital: buckets.OVERSTOCK.val, color: STATUS_COLORS.OVERSTOCK },
+      {
+        name: "Critical (<=5d)",
+        value: buckets.CRITICAL.count,
+        capital: buckets.CRITICAL.val,
+        color: STATUS_COLORS.CRITICAL,
+      },
+      {
+        name: "Low Stock (6-10d)",
+        value: buckets.WARNING.count,
+        capital: buckets.WARNING.val,
+        color: STATUS_COLORS.WARNING,
+      },
+      {
+        name: "Available",
+        value: buckets.HEALTHY.count,
+        capital: buckets.HEALTHY.val,
+        color: STATUS_COLORS.HEALTHY,
+      },
+      {
+        name: "Overstock",
+        value: buckets.OVERSTOCK.count,
+        capital: buckets.OVERSTOCK.val,
+        color: STATUS_COLORS.OVERSTOCK,
+      },
     ].filter((d) => d.value > 0);
-  }, [products, donutMode, hasMultiStore, storeComparison]);
+  }, [products, donutMode, hasMultiStore, storeComparison, STATUS_COLORS, ABC_COLORS, STORE_SERIES_COLORS]);
 
   const donutTotalLabel = useMemo(() => {
     if (donutMode === "status") {
       return { main: `${products?.length || 0}`, sub: "Total SKUs" };
     }
-    const totalVal = (products || []).reduce((s, p) => s + (p.inventory_value || 0), 0);
+    const totalVal = (products || []).reduce(
+      (s, p) => s + (p.inventory_value || 0),
+      0
+    );
     return { main: formatCurrency(totalVal), sub: "Total Capital" };
   }, [donutMode, products]);
 
@@ -216,42 +316,142 @@ export default function AnalyticsChartsGrid({
     return groups;
   }, [products]);
 
-  // 3. Radar Chart Data (Store Benchmark when multi-store, else AI Cluster Profile)
+  // 3. Turns / Health by Category (Horizontal Lollipop / Dot Progress Chart)
+  const categoryTurns = useMemo(() => {
+    const map = new Map();
+    for (const p of products || []) {
+      const cat = p.ai_cluster || "Steady Core Staples";
+      if (!map.has(cat)) {
+        map.set(cat, {
+          name: cat,
+          count: 0,
+          healthyCount: 0,
+          criticalCount: 0,
+          total14d: 0,
+          totalStock: 0,
+        });
+      }
+      const entry = map.get(cat);
+      entry.count += 1;
+      if (p.status !== "CRITICAL") entry.healthyCount += 1;
+      if (p.status === "CRITICAL") entry.criticalCount += 1;
+      entry.total14d += p.predicted_14d_demand || 0;
+      entry.totalStock += p.current_stock || 0;
+    }
+
+    return Array.from(map.values()).map((c) => {
+      const healthPct = Math.round(
+        (c.healthyCount / Math.max(1, c.count)) * 100
+      );
+      const annualizedTurns = Number(
+        (((c.total14d * 26) / Math.max(1, c.totalStock)) || 0).toFixed(1)
+      );
+      return {
+        ...c,
+        healthPct,
+        annualizedTurns,
+        color:
+          c.criticalCount > 0 && healthPct < 60
+            ? crimsonAccent
+            : healthPct >= 85
+            ? tealAccent
+            : navyAccent,
+      };
+    });
+  }, [products, crimsonAccent, tealAccent, navyAccent]);
+
+  // 4. Inventory Status / Cover Spread Heatmap Matrix
+  const heatmapMatrix = useMemo(() => {
+    const cols = [
+      { id: "crit", label: "0–5d Critical" },
+      { id: "warn", label: "6–10d Low" },
+      { id: "opt", label: "11–44d Optimal" },
+      { id: "over", label: "45d+ Excess" },
+    ];
+    const rowBuckets = new Map();
+    const useStoreRows = hasMultiStore && activeStoreId === "ALL";
+
+    for (const p of products || []) {
+      const rowKey = useStoreRows
+        ? p.store_name || p.store_id
+        : `Class ${p.abc_class || "B"}`;
+      if (!rowBuckets.has(rowKey)) {
+        rowBuckets.set(rowKey, {
+          rowLabel: rowKey,
+          crit: 0,
+          warn: 0,
+          opt: 0,
+          over: 0,
+          total: 0,
+        });
+      }
+      const r = rowBuckets.get(rowKey);
+      r.total += 1;
+      if (p.status === "CRITICAL") r.crit += 1;
+      else if (p.is_overstock) r.over += 1;
+      else if (p.status === "WARNING") r.warn += 1;
+      else r.opt += 1;
+    }
+
+    const rows = Array.from(rowBuckets.values());
+    const maxCell = Math.max(
+      1,
+      ...rows.flatMap((r) => [r.crit, r.warn, r.opt, r.over])
+    );
+    return { cols, rows, maxCell };
+  }, [products, hasMultiStore, activeStoreId]);
+
+  // 5. Radar Chart Data
   const { radarData, radarSeries } = useMemo(() => {
-    const activeStores = (storeComparison || []).filter((s) => s.total_products > 0);
+    const activeStores = (storeComparison || []).filter(
+      (s) => s.total_products > 0
+    );
     if (activeStores.length > 1) {
-      const maxVal = Math.max(...activeStores.map((s) => s.total_inventory_value || 1), 1);
-      const maxDem = Math.max(...activeStores.map((s) => s.total_predicted_14d_demand || 1), 1);
+      const maxVal = Math.max(
+        ...activeStores.map((s) => s.total_inventory_value || 1),
+        1
+      );
+      const maxDem = Math.max(
+        ...activeStores.map((s) => s.total_predicted_14d_demand || 1),
+        1
+      );
       const axes = [
         { metric: "Stock Health" },
         { metric: "ML Accuracy" },
-        { metric: "Demand Velocity" },
+        { metric: "Velocity" },
         { metric: "Capital Scale" },
-        { metric: "Low Overstock" },
+        { metric: "Low Excess" },
       ];
       const series = activeStores.slice(0, 4).map((st, idx) => {
         const key = `s_${idx}`;
         const healthyPct = Math.round(
-          ((st.total_products - st.critical_count) / Math.max(1, st.total_products)) * 100
+          ((st.total_products - st.critical_count) /
+            Math.max(1, st.total_products)) *
+            100
         );
         const lowOverstockPct = Math.round(
-          ((st.total_products - st.overstock_count) / Math.max(1, st.total_products)) * 100
+          ((st.total_products - st.overstock_count) /
+            Math.max(1, st.total_products)) *
+            100
         );
         axes[0][key] = healthyPct;
         axes[1][key] = Math.round(st.avg_forecast_accuracy_pct || 80);
-        axes[2][key] = Math.round(((st.total_predicted_14d_demand || 0) / maxDem) * 100);
-        axes[3][key] = Math.round(((st.total_inventory_value || 0) / maxVal) * 100);
+        axes[2][key] = Math.round(
+          ((st.total_predicted_14d_demand || 0) / maxDem) * 100
+        );
+        axes[3][key] = Math.round(
+          ((st.total_inventory_value || 0) / maxVal) * 100
+        );
         axes[4][key] = lowOverstockPct;
         return {
           key,
           name: st.name,
-          color: st.color || FALLBACK_COLORS[idx % FALLBACK_COLORS.length],
+          color: STORE_SERIES_COLORS[idx % STORE_SERIES_COLORS.length],
         };
       });
       return { radarData: axes, radarSeries: series };
     }
 
-    // Single store: compare AI K-Means Clusters
     const clusterMap = new Map();
     for (const p of products || []) {
       const cname = p.ai_cluster || "Steady Core Staples";
@@ -281,15 +481,23 @@ export default function AnalyticsChartsGrid({
     const series = clusters.map(([cname, items], idx) => {
       const key = `c_${idx}`;
       const healthyPct = Math.round(
-        (items.filter((i) => i.status !== "CRITICAL").length / Math.max(1, items.length)) * 100
+        (items.filter((i) => i.status !== "CRITICAL").length /
+          Math.max(1, items.length)) *
+          100
       );
       const avgAcc = Math.round(
-        items.reduce((s, i) => s + (i.accuracy_pct || 85), 0) / Math.max(1, items.length)
+        items.reduce((s, i) => s + (i.accuracy_pct || 85), 0) /
+          Math.max(1, items.length)
       );
-      const demSum = items.reduce((s, i) => s + (i.predicted_14d_demand || 0), 0);
+      const demSum = items.reduce(
+        (s, i) => s + (i.predicted_14d_demand || 0),
+        0
+      );
       const valSum = items.reduce((s, i) => s + (i.inventory_value || 0), 0);
       const avgTurn = Math.round(
-        (items.filter((i) => !i.is_overstock).length / Math.max(1, items.length)) * 100
+        (items.filter((i) => !i.is_overstock).length /
+          Math.max(1, items.length)) *
+          100
       );
       axes[0][key] = healthyPct;
       axes[1][key] = avgAcc;
@@ -299,13 +507,13 @@ export default function AnalyticsChartsGrid({
       return {
         key,
         name: cname,
-        color: FALLBACK_COLORS[idx % FALLBACK_COLORS.length],
+        color: STORE_SERIES_COLORS[idx % STORE_SERIES_COLORS.length],
       };
     });
     return { radarData: axes, radarSeries: series };
-  }, [storeComparison, products]);
+  }, [storeComparison, products, STORE_SERIES_COLORS]);
 
-  // 4. Bar Chart Data (Multi-store Comparison OR Top SKUs Stock vs ROP vs Demand)
+  // 6. Store Movement & SKU Gap Bar Data
   const storeBarData = useMemo(() => {
     return (storeComparison || [])
       .filter((s) => s.total_products > 0)
@@ -316,16 +524,21 @@ export default function AnalyticsChartsGrid({
         healthy: s.healthy_count,
         inventoryValue: Math.round(s.total_inventory_value || 0),
         demand14d: Math.round(s.total_predicted_14d_demand || 0),
-        color: s.color,
       }));
   }, [storeComparison]);
 
   const skuGapBarData = useMemo(() => {
     return [...(products || [])]
-      .sort((a, b) => (b.predicted_14d_demand || 0) - (a.predicted_14d_demand || 0))
+      .sort(
+        (a, b) =>
+          (b.predicted_14d_demand || 0) - (a.predicted_14d_demand || 0)
+      )
       .slice(0, 8)
       .map((p) => ({
-        name: p.product_name.length > 16 ? `${p.product_name.slice(0, 15)}…` : p.product_name,
+        name:
+          p.product_name.length > 15
+            ? `${p.product_name.slice(0, 14)}…`
+            : p.product_name,
         fullName: p.product_name,
         storeName: p.store_name,
         stock: p.current_stock,
@@ -334,19 +547,21 @@ export default function AnalyticsChartsGrid({
       }));
   }, [products]);
 
-  // 5A. Stacked Area Chart: Aggregate daily demand across stores or ABC tiers
+  // 7. Stacked Area Chart
   const { stackedAreaData, areaSeries } = useMemo(() => {
     const list = products || [];
     if (!list.length) return { stackedAreaData: [], areaSeries: [] };
 
-    const activeStores = (storeComparison || []).filter((s) => s.total_products > 0);
+    const activeStores = (storeComparison || []).filter(
+      (s) => s.total_products > 0
+    );
     const groupByStore = activeStores.length > 1 && activeStoreId === "ALL";
 
     const seriesMeta = groupByStore
       ? activeStores.map((st, idx) => ({
           key: st.store_id,
           name: st.name,
-          color: st.color || FALLBACK_COLORS[idx % FALLBACK_COLORS.length],
+          color: STORE_SERIES_COLORS[idx % STORE_SERIES_COLORS.length],
         }))
       : [
           { key: "A", name: "Class A SKUs", color: ABC_COLORS.A },
@@ -360,17 +575,29 @@ export default function AnalyticsChartsGrid({
       const hist = (p.historical_series || []).slice(-21);
       for (const pt of hist) {
         if (!dateMap.has(pt.date)) {
-          dateMap.set(pt.date, { date: pt.date.slice(5), fullDate: pt.date, kind: "Historical" });
+          dateMap.set(pt.date, {
+            date: pt.date.slice(5),
+            fullDate: pt.date,
+            kind: "Historical",
+          });
         }
         const row = dateMap.get(pt.date);
-        row[groupKey] = Number(((row[groupKey] || 0) + (pt.units_sold || 0)).toFixed(1));
+        row[groupKey] = Number(
+          ((row[groupKey] || 0) + (pt.units_sold || 0)).toFixed(1)
+        );
       }
       for (const pt of p.forecast_series || []) {
         if (!dateMap.has(pt.date)) {
-          dateMap.set(pt.date, { date: pt.date.slice(5), fullDate: pt.date, kind: "14d Forecast" });
+          dateMap.set(pt.date, {
+            date: pt.date.slice(5),
+            fullDate: pt.date,
+            kind: "14d Forecast",
+          });
         }
         const row = dateMap.get(pt.date);
-        row[groupKey] = Number(((row[groupKey] || 0) + (pt.predicted_units || 0)).toFixed(1));
+        row[groupKey] = Number(
+          ((row[groupKey] || 0) + (pt.predicted_units || 0)).toFixed(1)
+        );
       }
     }
 
@@ -378,52 +605,35 @@ export default function AnalyticsChartsGrid({
       a.fullDate.localeCompare(b.fullDate)
     );
     return { stackedAreaData: sorted, areaSeries: seriesMeta };
-  }, [products, storeComparison, activeStoreId]);
+  }, [products, storeComparison, activeStoreId, ABC_COLORS, STORE_SERIES_COLORS]);
 
-  // 5B. Treemap Data
+  // 8. Stock Value Distribution Treemap (Slate Navy -> Teal shades)
   const treemapData = useMemo(() => {
-    return (products || [])
+    const shades = isDark ? TREEMAP_SLATE_SHADES_DARK : TREEMAP_SLATE_SHADES;
+    return [...(products || [])]
       .filter((p) => (p.inventory_value || 0) > 0)
-      .slice(0, 30)
-      .map((p) => {
+      .sort((a, b) => (b.inventory_value || 0) - (a.inventory_value || 0))
+      .slice(0, 28)
+      .map((p, idx) => {
         const statusKey = p.is_overstock ? "OVERSTOCK" : p.status || "HEALTHY";
+        const tileColor =
+          statusKey === "CRITICAL"
+            ? "#E11D48"
+            : shades[idx % shades.length];
         return {
-          name: hasMultiStore && activeStoreId === "ALL"
-            ? `${p.product_name} (${p.store_name})`
-            : p.product_name,
+          name:
+            hasMultiStore && activeStoreId === "ALL"
+              ? `${p.product_name} (${p.store_name})`
+              : p.product_name,
           size: Math.round(p.inventory_value || 1),
           inventory_value: p.inventory_value,
           status: statusKey,
-          fill: STATUS_COLORS[statusKey] || "#4f46e5",
+          fill: tileColor,
           product_id: p.product_id,
           store_id: p.store_id,
         };
       });
-  }, [products, hasMultiStore, activeStoreId]);
-
-  // 5C. Radial Gauge Data
-  const radialGaugeData = useMemo(() => {
-    const list = products || [];
-    if (!list.length) return [];
-    const healthyShare = Math.round(
-      (list.filter((p) => p.status === "HEALTHY" && !p.is_overstock).length / list.length) * 100
-    );
-    const avgAcc = Math.round(
-      list.reduce((s, p) => s + (p.accuracy_pct || 85), 0) / list.length
-    );
-    const inStockRate = Math.round(
-      (list.filter((p) => p.current_stock > p.reorder_point).length / list.length) * 100
-    );
-    const nonOverstockRate = Math.round(
-      (list.filter((p) => !p.is_overstock).length / list.length) * 100
-    );
-    return [
-      { name: "Turnover Efficiency", value: nonOverstockRate, fill: "#8b5cf6" },
-      { name: "Above ROP Coverage", value: inStockRate, fill: "#0ea5e9" },
-      { name: "Optimal Stock Health", value: healthyShare, fill: "#10b981" },
-      { name: "ML Forecast Accuracy", value: avgAcc, fill: "#4f46e5" },
-    ];
-  }, [products]);
+  }, [products, hasMultiStore, activeStoreId, isDark]);
 
   if (!products?.length) return null;
 
@@ -431,55 +641,644 @@ export default function AnalyticsChartsGrid({
     barMode === "stores" && !hasMultiStore ? "sku_gap" : barMode;
 
   return (
-    <section className="mb-6 space-y-6">
-      <div className="flex flex-wrap items-center justify-between gap-2">
+    <BlurFadeUpBlock className="mb-8 space-y-6">
+      <div className="flex flex-wrap items-baseline justify-between gap-2">
         <div>
-          <h2 className="text-base font-bold text-slate-900">
-            Visual Intelligence &amp; Multi-Chart Analytics
-          </h2>
-          <p className="text-xs text-slate-500">
-            Donut allocation, risk quadrant scatter, multi-axis radar, grouped bar, stacked demand wave &amp; capital treemap
+          <p className="text-[11px] font-semibold uppercase tracking-[0.16em] text-[#64748B] dark:text-slate-400">
+            Portfolio Analytics
           </p>
+          <h2 className="mt-0.5 text-base font-bold text-[#0F172A] dark:text-white">
+            Stock Distribution, Movement &amp; Coverage Matrix
+          </h2>
         </div>
       </div>
 
-      {/* Row 1: Donut Chart + Scatter Bubble Matrix */}
+      {/* Row 1: Store / Site Movement (Bar) + Turns / Health Lollipop + Cover Matrix Heatmap */}
+      <div className="grid grid-cols-1 gap-6 lg:grid-cols-3">
+        {/* 1. Store / Site Movement Bar Chart */}
+        <SpotlightSurface className="p-5">
+          <div className="mb-4 flex items-start justify-between gap-2">
+            <div>
+              <h3 className="text-sm font-semibold text-[#0F172A] dark:text-white">
+                {effectiveBarMode === "stores"
+                  ? "Store / Site Movement"
+                  : "SKU Stock vs. 14d Demand"}
+              </h3>
+              <p className="text-[11px] text-[#64748B] dark:text-slate-400">
+                {effectiveBarMode === "stores"
+                  ? "Inventory status distribution across sites"
+                  : "On-hand units vs. AI reorder threshold"}
+              </p>
+            </div>
+            {hasMultiStore && (
+              <div className="inline-flex rounded-lg border border-[#E2E8F0] bg-[#F8FAFC] p-0.5 text-[11px] dark:border-[#1E293B] dark:bg-[#090D16]">
+                <button
+                  type="button"
+                  onClick={() => setBarMode("stores")}
+                  className={`rounded-md px-2 py-0.5 font-medium transition ${
+                    effectiveBarMode === "stores"
+                      ? "bg-white text-[#0F172A] shadow-2xs dark:bg-slate-800 dark:text-white"
+                      : "text-[#64748B] hover:text-[#0F172A] dark:text-slate-400 dark:hover:text-white"
+                  }`}
+                >
+                  Stores
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setBarMode("sku_gap")}
+                  className={`rounded-md px-2 py-0.5 font-medium transition ${
+                    effectiveBarMode === "sku_gap"
+                      ? "bg-white text-[#0F172A] shadow-2xs dark:bg-slate-800 dark:text-white"
+                      : "text-[#64748B] hover:text-[#0F172A] dark:text-slate-400 dark:hover:text-white"
+                  }`}
+                >
+                  SKUs
+                </button>
+              </div>
+            )}
+          </div>
+
+          <div className="h-60 w-full">
+            <ResponsiveContainer width="100%" height="100%">
+              {effectiveBarMode === "stores" ? (
+                <BarChart
+                  data={storeBarData}
+                  margin={{ top: 8, right: 8, left: -18, bottom: 4 }}
+                >
+                  <CartesianGrid
+                    strokeDasharray="3 3"
+                    stroke={gridStroke}
+                    vertical={false}
+                  />
+                  <XAxis
+                    dataKey="name"
+                    tick={{ fontSize: 10, fill: tickColor }}
+                    axisLine={{ stroke: gridStroke }}
+                    tickLine={false}
+                  />
+                  <YAxis
+                    tick={{ fontSize: 10, fill: tickColor }}
+                    axisLine={false}
+                    tickLine={false}
+                  />
+                  <Tooltip
+                    contentStyle={{
+                      backgroundColor: "rgba(15, 23, 42, 0.94)",
+                      border: "none",
+                      borderRadius: "10px",
+                      color: "#f8fafc",
+                      fontSize: "11px",
+                      fontVariantNumeric: "tabular-nums",
+                    }}
+                  />
+                  <Legend wrapperStyle={{ fontSize: "11px" }} />
+                  <Bar
+                    dataKey="healthy"
+                    name="Available"
+                    fill={tealAccent}
+                    radius={[3, 3, 0, 0]}
+                    animationDuration={650}
+                  />
+                  <Bar
+                    dataKey="warning"
+                    name="Low Stock"
+                    fill="#64748B"
+                    radius={[3, 3, 0, 0]}
+                    animationDuration={750}
+                  />
+                  <Bar
+                    dataKey="critical"
+                    name="Critical"
+                    fill={crimsonAccent}
+                    radius={[3, 3, 0, 0]}
+                    animationDuration={850}
+                  />
+                </BarChart>
+              ) : (
+                <BarChart
+                  data={skuGapBarData}
+                  margin={{ top: 8, right: 8, left: -18, bottom: 4 }}
+                >
+                  <CartesianGrid
+                    strokeDasharray="3 3"
+                    stroke={gridStroke}
+                    vertical={false}
+                  />
+                  <XAxis
+                    dataKey="name"
+                    tick={{ fontSize: 9, fill: tickColor }}
+                    interval={0}
+                    angle={-18}
+                    textAnchor="end"
+                    height={44}
+                    axisLine={{ stroke: gridStroke }}
+                    tickLine={false}
+                  />
+                  <YAxis
+                    tick={{ fontSize: 10, fill: tickColor }}
+                    axisLine={false}
+                    tickLine={false}
+                  />
+                  <Tooltip
+                    contentStyle={{
+                      backgroundColor: "rgba(15, 23, 42, 0.94)",
+                      border: "none",
+                      borderRadius: "10px",
+                      color: "#f8fafc",
+                      fontSize: "11px",
+                      fontVariantNumeric: "tabular-nums",
+                    }}
+                  />
+                  <Legend wrapperStyle={{ fontSize: "11px" }} />
+                  <Bar
+                    dataKey="stock"
+                    name="Stock"
+                    fill={navyAccent}
+                    radius={[3, 3, 0, 0]}
+                    animationDuration={650}
+                  />
+                  <Bar
+                    dataKey="demand14d"
+                    name="14d Forecast"
+                    fill={tealAccent}
+                    radius={[3, 3, 0, 0]}
+                    animationDuration={750}
+                  />
+                  <Bar
+                    dataKey="rop"
+                    name="ROP"
+                    fill="#64748B"
+                    radius={[3, 3, 0, 0]}
+                    animationDuration={850}
+                  />
+                </BarChart>
+              )}
+            </ResponsiveContainer>
+          </div>
+        </SpotlightSurface>
+
+        {/* 2. Turns / Health by Category (Horizontal Lollipop / Dot Progress Chart) */}
+        <SpotlightSurface className="p-5">
+          <div className="mb-4 flex items-center justify-between">
+            <div>
+              <h3 className="text-sm font-semibold text-[#0F172A] dark:text-white">
+                Turns &amp; Health by Category
+              </h3>
+              <p className="text-[11px] text-[#64748B] dark:text-slate-400">
+                Cluster stock availability &amp; annualized turns
+              </p>
+            </div>
+            <BarChart2 className="h-4 w-4 text-[#94A3B8] dark:text-slate-500" />
+          </div>
+
+          <div className="space-y-4 pt-1">
+            {categoryTurns.map((cat, idx) => (
+              <div key={cat.name} className="space-y-1.5">
+                <div className="flex items-center justify-between text-xs">
+                  <span className="truncate font-medium text-[#0F172A] dark:text-slate-200">
+                    {cat.name}
+                  </span>
+                  <div className="ml-2 flex shrink-0 items-center gap-2 tabular-nums text-[11px]">
+                    <span className="text-[#64748B] dark:text-slate-400">
+                      {cat.annualizedTurns}x turns
+                    </span>
+                    <span className="font-bold text-[#0F172A] dark:text-white">
+                      {cat.healthPct}%
+                    </span>
+                  </div>
+                </div>
+
+                {/* Lollipop progress track */}
+                <div className="relative flex h-3 items-center">
+                  <div className="h-1 w-full rounded-full bg-slate-100 dark:bg-slate-800" />
+                  <motion.div
+                    initial={{ width: 0 }}
+                    animate={{ width: `${cat.healthPct}%` }}
+                    transition={{
+                      duration: 0.65,
+                      delay: idx * 0.07,
+                      ease: EDITORIAL_EASE,
+                    }}
+                    className="absolute left-0 h-1 rounded-full"
+                    style={{ backgroundColor: cat.color }}
+                  />
+                  <motion.div
+                    initial={{ left: "0%", scale: 0 }}
+                    animate={{
+                      left: `calc(${Math.min(97, cat.healthPct)}% - 5px)`,
+                      scale: 1,
+                    }}
+                    transition={{
+                      duration: 0.65,
+                      delay: idx * 0.07,
+                      ease: EDITORIAL_EASE,
+                    }}
+                    className="absolute h-2.5 w-2.5 rounded-full border-2 border-white shadow-xs dark:border-[#0F172A]"
+                    style={{ backgroundColor: cat.color }}
+                  />
+                </div>
+              </div>
+            ))}
+          </div>
+        </SpotlightSurface>
+
+        {/* 3. Inventory Status / Cover Spread Heatmap Matrix */}
+        <SpotlightSurface className="p-5">
+          <div className="mb-4 flex items-center justify-between">
+            <div>
+              <h3 className="text-sm font-semibold text-[#0F172A] dark:text-white">
+                Cover Spread Heatmap
+              </h3>
+              <p className="text-[11px] text-[#64748B] dark:text-slate-400">
+                SKU concentration from critical to excess cover
+              </p>
+            </div>
+            <Grid className="h-4 w-4 text-[#94A3B8] dark:text-slate-500" />
+          </div>
+
+          <div className="overflow-x-auto">
+            <div className="min-w-[260px] space-y-2">
+              <div className="grid grid-cols-5 gap-1.5 text-[10px] font-semibold uppercase tracking-wider text-[#64748B] dark:text-slate-400">
+                <div className="truncate py-1">Segment</div>
+                {heatmapMatrix.cols.map((col) => (
+                  <div key={col.id} className="py-1 text-center">
+                    {col.label.split(" ")[0]}
+                  </div>
+                ))}
+              </div>
+
+              {heatmapMatrix.rows.map((row, rIdx) => (
+                <div
+                  key={row.rowLabel}
+                  className="grid grid-cols-5 items-center gap-1.5"
+                >
+                  <div
+                    title={row.rowLabel}
+                    className="truncate pr-1 text-[11px] font-medium text-[#0F172A] dark:text-slate-200"
+                  >
+                    {row.rowLabel}
+                  </div>
+                  {heatmapMatrix.cols.map((col, cIdx) => {
+                    const count = row[col.id] || 0;
+                    const ratio = count / heatmapMatrix.maxCell;
+                    let bg = isDark ? "#111827" : "#F1F5F9";
+                    let text = isDark ? "#64748B" : "#64748B";
+                    if (count > 0) {
+                      if (col.id === "crit") {
+                        bg =
+                          ratio > 0.5
+                            ? "#E11D48"
+                            : isDark
+                            ? "rgba(225, 29, 72, 0.22)"
+                            : "#FFE4E6";
+                        text =
+                          ratio > 0.5
+                            ? "#FFFFFF"
+                            : isDark
+                            ? "#FDA4AF"
+                            : "#E11D48";
+                      } else if (col.id === "opt") {
+                        bg =
+                          ratio > 0.5
+                            ? "#0D9488"
+                            : isDark
+                            ? "rgba(13, 148, 136, 0.24)"
+                            : "#CCFBF1";
+                        text =
+                          ratio > 0.5
+                            ? "#FFFFFF"
+                            : isDark
+                            ? "#5EEAD4"
+                            : "#0F766E";
+                      } else {
+                        bg = isDark
+                          ? ratio > 0.65
+                            ? "#334155"
+                            : ratio > 0.3
+                            ? "#1E293B"
+                            : "#172033"
+                          : ratio > 0.65
+                          ? "#0F172A"
+                          : ratio > 0.3
+                          ? "#475569"
+                          : "#CBD5E1";
+                        text = isDark
+                          ? "#F8FAFC"
+                          : ratio > 0.3
+                          ? "#FFFFFF"
+                          : "#0F172A";
+                      }
+                    }
+
+                    return (
+                      <motion.div
+                        key={col.id}
+                        initial={{ opacity: 0, scale: 0.9 }}
+                        animate={{ opacity: 1, scale: 1 }}
+                        whileHover={{ scale: 1.06 }}
+                        transition={{
+                          duration: 0.22,
+                          delay: (rIdx * 4 + cIdx) * 0.025,
+                          ease: EDITORIAL_EASE,
+                        }}
+                        title={`${row.rowLabel} · ${col.label}: ${count} SKUs`}
+                        className="flex h-10 items-center justify-center rounded-lg text-xs font-bold tabular-nums transition-shadow hover:shadow-sm"
+                        style={{ backgroundColor: bg, color: text }}
+                      >
+                        {count}
+                      </motion.div>
+                    );
+                  })}
+                </div>
+              ))}
+            </div>
+          </div>
+        </SpotlightSurface>
+      </div>
+
+      {/* Row 2: Full-Width Stock Value Distribution Treemap / Stacked Demand / Risk Scatter */}
+      <SpotlightSurface className="p-5">
+        <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
+          <div className="flex items-center gap-2.5">
+            <div className="flex h-8 w-8 items-center justify-center rounded-lg border border-[#E2E8F0] bg-[#F8FAFC] text-[#0F172A] dark:border-[#1E293B] dark:bg-[#090D16] dark:text-white">
+              {macroChartStyle === "treemap" ? (
+                <Grid className="h-4 w-4 text-[#0D9488] dark:text-teal-400" />
+              ) : macroChartStyle === "area" ? (
+                <Activity className="h-4 w-4 text-[#0D9488] dark:text-teal-400" />
+              ) : (
+                <ScatterIcon className="h-4 w-4 text-[#0D9488] dark:text-teal-400" />
+              )}
+            </div>
+            <div>
+              <h3 className="text-sm font-semibold text-[#0F172A] dark:text-white">
+                {macroChartStyle === "treemap"
+                  ? "Stock Value Distribution (Treemap)"
+                  : macroChartStyle === "area"
+                  ? "Cumulative Demand Trajectory (21d History + 14d Forecast)"
+                  : "Risk Quadrant Bubble Matrix"}
+              </h3>
+              <p className="text-[11px] text-[#64748B] dark:text-slate-400">
+                {macroChartStyle === "treemap"
+                  ? "Tile area = inventory capital ($) · Slate navy to teal shades (crimson = critical) · Click tile to inspect"
+                  : macroChartStyle === "area"
+                  ? hasMultiStore && activeStoreId === "ALL"
+                    ? "Total daily unit demand stacked across all store locations"
+                    : "Total daily unit demand stacked by ABC revenue tiers"
+                  : "Days of cover (X) vs. 14d projected revenue (Y) · Click a bubble to inspect"}
+              </p>
+            </div>
+          </div>
+
+          <div className="inline-flex rounded-lg border border-[#E2E8F0] bg-[#F8FAFC] p-0.5 text-xs dark:border-[#1E293B] dark:bg-[#090D16]">
+            {[
+              { id: "treemap", label: "Value Treemap" },
+              { id: "area", label: "Demand Wave" },
+              { id: "scatter", label: "Risk Quadrant" },
+            ].map((tab) => (
+              <button
+                key={tab.id}
+                type="button"
+                onClick={() => setMacroChartStyle(tab.id)}
+                className={`rounded-md px-3 py-1 text-xs font-medium transition ${
+                  macroChartStyle === tab.id
+                    ? "bg-white text-[#0F172A] shadow-2xs dark:bg-slate-800 dark:text-white"
+                    : "text-[#64748B] hover:text-[#0F172A] dark:text-slate-400 dark:hover:text-white"
+                }`}
+              >
+                {tab.label}
+              </button>
+            ))}
+          </div>
+        </div>
+
+        <div className="h-72 w-full">
+          {macroChartStyle === "treemap" && (
+            <ResponsiveContainer width="100%" height="100%">
+              <Treemap
+                data={treemapData}
+                dataKey="size"
+                aspectRatio={4 / 3}
+                stroke={isDark ? "#0F172A" : "#FFFFFF"}
+                isAnimationActive={false}
+                content={
+                  <EditorialTreemapNode
+                    hoveredNode={hoveredTreemapNode}
+                    setHoveredNode={setHoveredTreemapNode}
+                    borderStroke={isDark ? "#0F172A" : "#FFFFFF"}
+                    onPick={(pid, sid) => onSelectProduct(pid, sid)}
+                  />
+                }
+              >
+                <Tooltip
+                  content={({ active, payload }) => {
+                    if (!active || !payload?.length) return null;
+                    const d = payload[0].payload;
+                    return (
+                      <DarkTooltipCard
+                        title={d.name}
+                        lines={[
+                          `Inventory Value: ${formatCurrency(d.inventory_value)}`,
+                          `Status: ${d.status}`,
+                          `SKU: ${d.product_id}`,
+                        ]}
+                      />
+                    );
+                  }}
+                />
+              </Treemap>
+            </ResponsiveContainer>
+          )}
+
+          {macroChartStyle === "area" && (
+            <ResponsiveContainer width="100%" height="100%">
+              <AreaChart
+                data={stackedAreaData}
+                margin={{ top: 10, right: 16, left: -8, bottom: 0 }}
+              >
+                <CartesianGrid
+                  strokeDasharray="3 3"
+                  stroke={gridStroke}
+                  vertical={false}
+                />
+                <XAxis
+                  dataKey="date"
+                  tick={{ fontSize: 11, fill: tickColor }}
+                  minTickGap={16}
+                  axisLine={{ stroke: gridStroke }}
+                  tickLine={false}
+                />
+                <YAxis
+                  tick={{ fontSize: 11, fill: tickColor }}
+                  axisLine={false}
+                  tickLine={false}
+                />
+                <Tooltip
+                  contentStyle={{
+                    backgroundColor: "rgba(15, 23, 42, 0.94)",
+                    backdropFilter: "blur(8px)",
+                    border: "none",
+                    borderRadius: "10px",
+                    color: "#f8fafc",
+                    fontSize: "12px",
+                    fontVariantNumeric: "tabular-nums",
+                  }}
+                  labelFormatter={(label, payload) => {
+                    const row = payload?.[0]?.payload;
+                    return row ? `${row.fullDate} (${row.kind})` : label;
+                  }}
+                />
+                <Legend wrapperStyle={{ fontSize: "12px" }} />
+                {areaSeries.map((s) => (
+                  <Area
+                    key={s.key}
+                    type="monotone"
+                    dataKey={s.key}
+                    name={s.name}
+                    stackId="1"
+                    stroke={s.color}
+                    fill={s.color}
+                    fillOpacity={0.28}
+                    strokeWidth={2}
+                    animationDuration={800}
+                  />
+                ))}
+              </AreaChart>
+            </ResponsiveContainer>
+          )}
+
+          {macroChartStyle === "scatter" && (
+            <ResponsiveContainer width="100%" height="100%">
+              <ScatterChart margin={{ top: 10, right: 16, left: -8, bottom: 4 }}>
+                <CartesianGrid strokeDasharray="3 3" stroke={gridStroke} />
+                <XAxis
+                  type="number"
+                  dataKey="x"
+                  name="Days Cover"
+                  domain={[0, 65]}
+                  tick={{ fontSize: 11, fill: tickColor }}
+                  unit="d"
+                  axisLine={{ stroke: gridStroke }}
+                  tickLine={false}
+                />
+                <YAxis
+                  type="number"
+                  dataKey="y"
+                  name="14d Revenue"
+                  tick={{ fontSize: 11, fill: tickColor }}
+                  tickFormatter={(v) => `$${v}`}
+                  axisLine={false}
+                  tickLine={false}
+                />
+                <ZAxis
+                  type="number"
+                  dataKey="z"
+                  range={[60, 400]}
+                  name="Stock Value"
+                />
+                <ReferenceLine
+                  x={5}
+                  stroke={crimsonAccent}
+                  strokeDasharray="4 4"
+                  label={{
+                    value: "5d Critical",
+                    position: "insideTopRight",
+                    fill: crimsonAccent,
+                    fontSize: 10,
+                  }}
+                />
+                <ReferenceLine
+                  x={45}
+                  stroke={tickColor}
+                  strokeDasharray="4 4"
+                  label={{
+                    value: "45d Overstock",
+                    position: "insideTopLeft",
+                    fill: tickColor,
+                    fontSize: 10,
+                  }}
+                />
+                <Tooltip
+                  cursor={{ strokeDasharray: "3 3" }}
+                  content={({ active, payload }) => {
+                    if (!active || !payload?.length) return null;
+                    const d = payload[0].payload;
+                    return (
+                      <DarkTooltipCard
+                        title={`${d.product_name} (${d.product_id})`}
+                        lines={[
+                          d.store_name ? `Store: ${d.store_name}` : null,
+                          `Days Cover: ${
+                            d.rawDays >= 999 ? "999+" : `${d.rawDays}d`
+                          }`,
+                          `14d Revenue Est: ${formatCurrency(d.y)}`,
+                          `Inventory Value: ${formatCurrency(d.z)} (${
+                            d.current_stock
+                          } units)`,
+                        ].filter(Boolean)}
+                      />
+                    );
+                  }}
+                />
+                <Legend wrapperStyle={{ fontSize: "11px" }} />
+                {Object.entries(scatterGroups).map(([statusKey, pts]) =>
+                  pts.length > 0 ? (
+                    <Scatter
+                      key={statusKey}
+                      name={statusKey}
+                      data={pts}
+                      fill={STATUS_COLORS[statusKey]}
+                      fillOpacity={0.84}
+                      onClick={(node) => {
+                        if (node?.product_id) {
+                          onSelectProduct(node.product_id, node.store_id);
+                        }
+                      }}
+                      style={{ cursor: "pointer" }}
+                    />
+                  ) : null
+                )}
+              </ScatterChart>
+            </ResponsiveContainer>
+          )}
+        </div>
+      </SpotlightSurface>
+
+      {/* Row 3: Portfolio Distribution Donut + Multi-Axis Performance Radar */}
       <div className="grid grid-cols-1 gap-6 lg:grid-cols-2">
-        {/* Donut Chart */}
-        <div className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
+        <SpotlightSurface className="p-5">
           <div className="mb-4 flex flex-wrap items-center justify-between gap-2">
             <div className="flex items-center gap-2">
-              <div className="flex h-8 w-8 items-center justify-center rounded-lg bg-indigo-50 text-indigo-600">
-                <PieChartIcon className="h-4 w-4" />
+              <div className="flex h-8 w-8 items-center justify-center rounded-lg border border-[#E2E8F0] bg-[#F8FAFC] text-[#0F172A] dark:border-[#1E293B] dark:bg-[#090D16] dark:text-white">
+                <PieChartIcon className="h-4 w-4 text-[#0D9488] dark:text-teal-400" />
               </div>
               <div>
-                <h3 className="text-sm font-semibold text-slate-900">
-                  Portfolio Distribution Donut
+                <h3 className="text-sm font-semibold text-[#0F172A] dark:text-white">
+                  Portfolio Capital Mix
                 </h3>
-                <p className="text-[11px] text-slate-500">
-                  Breakdown by risk tier, ABC value, or store capital
+                <p className="text-[11px] text-[#64748B] dark:text-slate-400">
+                  Breakdown by status, ABC value, or store share
                 </p>
               </div>
             </div>
-            <div className="inline-flex rounded-lg border border-slate-200 bg-slate-50 p-0.5 text-[11px]">
+            <div className="inline-flex rounded-lg border border-[#E2E8F0] bg-[#F8FAFC] p-0.5 text-[11px] dark:border-[#1E293B] dark:bg-[#090D16]">
               <button
                 type="button"
                 onClick={() => setDonutMode("status")}
                 className={`rounded-md px-2.5 py-1 font-medium transition ${
                   donutMode === "status"
-                    ? "bg-white text-slate-900 shadow-sm"
-                    : "text-slate-500 hover:text-slate-700"
+                    ? "bg-white text-[#0F172A] shadow-2xs dark:bg-slate-800 dark:text-white"
+                    : "text-[#64748B] hover:text-[#0F172A] dark:text-slate-400 dark:hover:text-white"
                 }`}
               >
-                Risk
+                Status
               </button>
               <button
                 type="button"
                 onClick={() => setDonutMode("abc")}
                 className={`rounded-md px-2.5 py-1 font-medium transition ${
                   donutMode === "abc"
-                    ? "bg-white text-slate-900 shadow-sm"
-                    : "text-slate-500 hover:text-slate-700"
+                    ? "bg-white text-[#0F172A] shadow-2xs dark:bg-slate-800 dark:text-white"
+                    : "text-[#64748B] hover:text-[#0F172A] dark:text-slate-400 dark:hover:text-white"
                 }`}
               >
                 ABC Capital
@@ -490,8 +1289,8 @@ export default function AnalyticsChartsGrid({
                   onClick={() => setDonutMode("stores")}
                   className={`rounded-md px-2.5 py-1 font-medium transition ${
                     donutMode === "stores"
-                      ? "bg-white text-slate-900 shadow-sm"
-                      : "text-slate-500 hover:text-slate-700"
+                      ? "bg-white text-[#0F172A] shadow-2xs dark:bg-slate-800 dark:text-white"
+                      : "text-[#64748B] hover:text-[#0F172A] dark:text-slate-400 dark:hover:text-white"
                   }`}
                 >
                   Stores
@@ -511,11 +1310,17 @@ export default function AnalyticsChartsGrid({
                     cx="50%"
                     cy="50%"
                     innerRadius={56}
-                    outerRadius={86}
+                    outerRadius={84}
                     paddingAngle={3}
+                    animationDuration={750}
                   >
                     {donutData.map((entry, idx) => (
-                      <Cell key={idx} fill={entry.color} stroke="#ffffff" strokeWidth={2} />
+                      <Cell
+                        key={idx}
+                        fill={entry.color}
+                        stroke={isDark ? "#0F172A" : "#FFFFFF"}
+                        strokeWidth={2}
+                      />
                     ))}
                   </Pie>
                   <Tooltip
@@ -543,10 +1348,10 @@ export default function AnalyticsChartsGrid({
                 </PieChart>
               </ResponsiveContainer>
               <div className="pointer-events-none absolute inset-0 flex flex-col items-center justify-center text-center">
-                <span className="text-sm font-bold text-slate-900">
+                <span className="text-sm font-bold tabular-nums text-[#0F172A] dark:text-white">
                   {donutTotalLabel.main}
                 </span>
-                <span className="text-[10px] font-medium uppercase tracking-wider text-slate-400">
+                <span className="text-[10px] font-medium uppercase tracking-wider text-[#94A3B8] dark:text-slate-400">
                   {donutTotalLabel.sub}
                 </span>
               </div>
@@ -556,18 +1361,18 @@ export default function AnalyticsChartsGrid({
               {donutData.map((item) => (
                 <div
                   key={item.name}
-                  className="flex items-center justify-between rounded-lg bg-slate-50 px-3 py-2 text-xs"
+                  className="flex items-center justify-between rounded-lg border border-[#E2E8F0] bg-[#F8FAFC] px-3 py-2 text-xs dark:border-[#1E293B] dark:bg-[#090D16]"
                 >
-                  <div className="flex items-center gap-2 min-w-0">
+                  <div className="flex min-w-0 items-center gap-2">
                     <span
                       className="h-2.5 w-2.5 shrink-0 rounded-full"
                       style={{ backgroundColor: item.color }}
                     />
-                    <span className="truncate font-medium text-slate-700">
+                    <span className="truncate font-medium text-[#475569] dark:text-slate-300">
                       {item.name}
                     </span>
                   </div>
-                  <span className="ml-2 shrink-0 font-bold text-slate-900">
+                  <span className="ml-2 shrink-0 font-bold tabular-nums text-[#0F172A] dark:text-white">
                     {donutMode === "status"
                       ? `${item.value} SKUs`
                       : formatCurrency(item.value)}
@@ -576,140 +1381,46 @@ export default function AnalyticsChartsGrid({
               ))}
             </div>
           </div>
-        </div>
+        </SpotlightSurface>
 
-        {/* Scatter / Bubble Quadrant Matrix */}
-        <div className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
-          <div className="mb-4 flex flex-wrap items-center justify-between gap-2">
-            <div className="flex items-center gap-2">
-              <div className="flex h-8 w-8 items-center justify-center rounded-lg bg-rose-50 text-rose-600">
-                <ScatterIcon className="h-4 w-4" />
-              </div>
-              <div>
-                <h3 className="text-sm font-semibold text-slate-900">
-                  Risk Quadrant Bubble Matrix
-                </h3>
-                <p className="text-[11px] text-slate-500">
-                  Days of cover (X) vs. 14d projected revenue (Y) · Click a bubble to inspect
-                </p>
-              </div>
-            </div>
-          </div>
-
-          <div className="h-60 w-full">
-            <ResponsiveContainer width="100%" height="100%">
-              <ScatterChart margin={{ top: 10, right: 16, left: -8, bottom: 4 }}>
-                <CartesianGrid strokeDasharray="3 3" stroke="#e2e8f0" />
-                <XAxis
-                  type="number"
-                  dataKey="x"
-                  name="Days Cover"
-                  domain={[0, 65]}
-                  tick={{ fontSize: 11, fill: "#64748b" }}
-                  unit="d"
-                />
-                <YAxis
-                  type="number"
-                  dataKey="y"
-                  name="14d Revenue"
-                  tick={{ fontSize: 11, fill: "#64748b" }}
-                  tickFormatter={(v) => `$${v}`}
-                />
-                <ZAxis type="number" dataKey="z" range={[60, 420]} name="Stock Value" />
-                <ReferenceLine
-                  x={5}
-                  stroke="#e11d48"
-                  strokeDasharray="4 4"
-                  label={{ value: "5d Critical", position: "insideTopRight", fill: "#e11d48", fontSize: 10 }}
-                />
-                <ReferenceLine
-                  x={45}
-                  stroke="#7c3aed"
-                  strokeDasharray="4 4"
-                  label={{ value: "45d Overstock", position: "insideTopLeft", fill: "#7c3aed", fontSize: 10 }}
-                />
-                <Tooltip
-                  cursor={{ strokeDasharray: "3 3" }}
-                  content={({ active, payload }) => {
-                    if (!active || !payload?.length) return null;
-                    const d = payload[0].payload;
-                    return (
-                      <DarkTooltipCard
-                        title={`${d.product_name} (${d.product_id})`}
-                        lines={[
-                          d.store_name ? `Store: ${d.store_name}` : null,
-                          `Days Cover: ${d.rawDays >= 999 ? "999+" : `${d.rawDays}d`}`,
-                          `14d Revenue Est: ${formatCurrency(d.y)}`,
-                          `Inventory Value: ${formatCurrency(d.z)} (${d.current_stock} units)`,
-                        ].filter(Boolean)}
-                      />
-                    );
-                  }}
-                />
-                <Legend wrapperStyle={{ fontSize: "11px" }} />
-                {Object.entries(scatterGroups).map(([statusKey, pts]) =>
-                  pts.length > 0 ? (
-                    <Scatter
-                      key={statusKey}
-                      name={statusKey}
-                      data={pts}
-                      fill={STATUS_COLORS[statusKey]}
-                      fillOpacity={0.8}
-                      onClick={(node) => {
-                        if (node?.product_id) {
-                          onSelectProduct(node.product_id, node.store_id);
-                        }
-                      }}
-                      style={{ cursor: "pointer" }}
-                    />
-                  ) : null
-                )}
-              </ScatterChart>
-            </ResponsiveContainer>
-          </div>
-        </div>
-      </div>
-
-      {/* Row 2: Radar Benchmark + Grouped/Stacked Bar Chart */}
-      <div className="grid grid-cols-1 gap-6 lg:grid-cols-2">
-        {/* Radar Chart */}
-        <div className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
+        <SpotlightSurface className="p-5">
           <div className="mb-3 flex items-center gap-2">
-            <div className="flex h-8 w-8 items-center justify-center rounded-lg bg-violet-50 text-violet-600">
-              <Compass className="h-4 w-4" />
+            <div className="flex h-8 w-8 items-center justify-center rounded-lg border border-[#E2E8F0] bg-[#F8FAFC] text-[#0F172A] dark:border-[#1E293B] dark:bg-[#090D16] dark:text-white">
+              <Compass className="h-4 w-4 text-[#0D9488] dark:text-teal-400" />
             </div>
             <div>
-              <h3 className="text-sm font-semibold text-slate-900">
+              <h3 className="text-sm font-semibold text-[#0F172A] dark:text-white">
                 {hasMultiStore
                   ? "Multi-Store Performance Radar"
                   : "AI Cluster Profile Radar"}
               </h3>
-              <p className="text-[11px] text-slate-500">
+              <p className="text-[11px] text-[#64748B] dark:text-slate-400">
                 Normalized 0–100 benchmark across 5 operational KPIs
               </p>
             </div>
           </div>
 
-          <div className="h-64 w-full">
+          <div className="h-60 w-full">
             <ResponsiveContainer width="100%" height="100%">
               <RadarChart data={radarData} cx="50%" cy="50%" outerRadius="72%">
-                <PolarGrid stroke="#e2e8f0" />
+                <PolarGrid stroke={gridStroke} />
                 <PolarAngleAxis
                   dataKey="metric"
-                  tick={{ fontSize: 11, fill: "#475569", fontWeight: 500 }}
+                  tick={{ fontSize: 11, fill: tickColor, fontWeight: 500 }}
                 />
                 <PolarRadiusAxis
                   angle={30}
                   domain={[0, 100]}
-                  tick={{ fontSize: 9, fill: "#94a3b8" }}
+                  tick={{ fontSize: 9, fill: "#94A3B8" }}
                 />
                 <Tooltip
                   contentStyle={{
-                    backgroundColor: "#0f172a",
+                    backgroundColor: "rgba(15, 23, 42, 0.94)",
                     border: "none",
                     borderRadius: "10px",
                     color: "#f8fafc",
                     fontSize: "12px",
+                    fontVariantNumeric: "tabular-nums",
                   }}
                 />
                 <Legend wrapperStyle={{ fontSize: "11px" }} />
@@ -720,309 +1431,16 @@ export default function AnalyticsChartsGrid({
                     dataKey={s.key}
                     stroke={s.color}
                     fill={s.color}
-                    fillOpacity={0.18}
+                    fillOpacity={0.14}
                     strokeWidth={2}
+                    animationDuration={750}
                   />
                 ))}
               </RadarChart>
             </ResponsiveContainer>
           </div>
-        </div>
-
-        {/* Grouped / Stacked Bar Chart */}
-        <div className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
-          <div className="mb-4 flex flex-wrap items-center justify-between gap-2">
-            <div className="flex items-center gap-2">
-              <div className="flex h-8 w-8 items-center justify-center rounded-lg bg-emerald-50 text-emerald-600">
-                <BarChart2 className="h-4 w-4" />
-              </div>
-              <div>
-                <h3 className="text-sm font-semibold text-slate-900">
-                  {effectiveBarMode === "stores"
-                    ? "Store-by-Store Health & Demand"
-                    : "Top SKUs: Stock vs. ROP vs. 14d Demand"}
-                </h3>
-                <p className="text-[11px] text-slate-500">
-                  {effectiveBarMode === "stores"
-                    ? "Stacked risk profile across store locations"
-                    : "Compare on-hand units against AI reorder point"}
-                </p>
-              </div>
-            </div>
-
-            {hasMultiStore && (
-              <div className="inline-flex rounded-lg border border-slate-200 bg-slate-50 p-0.5 text-[11px]">
-                <button
-                  type="button"
-                  onClick={() => setBarMode("stores")}
-                  className={`rounded-md px-2.5 py-1 font-medium transition ${
-                    effectiveBarMode === "stores"
-                      ? "bg-white text-slate-900 shadow-sm"
-                      : "text-slate-500 hover:text-slate-700"
-                  }`}
-                >
-                  By Store
-                </button>
-                <button
-                  type="button"
-                  onClick={() => setBarMode("sku_gap")}
-                  className={`rounded-md px-2.5 py-1 font-medium transition ${
-                    effectiveBarMode === "sku_gap"
-                      ? "bg-white text-slate-900 shadow-sm"
-                      : "text-slate-500 hover:text-slate-700"
-                  }`}
-                >
-                  Top SKUs
-                </button>
-              </div>
-            )}
-          </div>
-
-          <div className="h-64 w-full">
-            <ResponsiveContainer width="100%" height="100%">
-              {effectiveBarMode === "stores" ? (
-                <BarChart
-                  data={storeBarData}
-                  margin={{ top: 10, right: 16, left: -12, bottom: 4 }}
-                >
-                  <CartesianGrid strokeDasharray="3 3" stroke="#e2e8f0" />
-                  <XAxis dataKey="name" tick={{ fontSize: 11, fill: "#64748b" }} />
-                  <YAxis tick={{ fontSize: 11, fill: "#64748b" }} />
-                  <Tooltip
-                    contentStyle={{
-                      backgroundColor: "#0f172a",
-                      border: "none",
-                      borderRadius: "10px",
-                      color: "#f8fafc",
-                      fontSize: "12px",
-                    }}
-                  />
-                  <Legend wrapperStyle={{ fontSize: "11px" }} />
-                  <Bar dataKey="critical" name="Critical SKUs" stackId="a" fill="#e11d48" radius={[0, 0, 0, 0]} />
-                  <Bar dataKey="warning" name="Warning SKUs" stackId="a" fill="#f59e0b" />
-                  <Bar dataKey="healthy" name="Healthy SKUs" stackId="a" fill="#10b981" radius={[4, 4, 0, 0]} />
-                </BarChart>
-              ) : (
-                <BarChart
-                  data={skuGapBarData}
-                  margin={{ top: 10, right: 16, left: -12, bottom: 4 }}
-                >
-                  <CartesianGrid strokeDasharray="3 3" stroke="#e2e8f0" />
-                  <XAxis
-                    dataKey="name"
-                    tick={{ fontSize: 10, fill: "#64748b" }}
-                    interval={0}
-                    angle={-15}
-                    textAnchor="end"
-                    height={46}
-                  />
-                  <YAxis tick={{ fontSize: 11, fill: "#64748b" }} />
-                  <Tooltip
-                    contentStyle={{
-                      backgroundColor: "#0f172a",
-                      border: "none",
-                      borderRadius: "10px",
-                      color: "#f8fafc",
-                      fontSize: "12px",
-                    }}
-                  />
-                  <Legend wrapperStyle={{ fontSize: "11px" }} />
-                  <Bar dataKey="stock" name="Current Stock" fill="#0ea5e9" radius={[4, 4, 0, 0]} />
-                  <Bar dataKey="demand14d" name="14d ML Demand" fill="#4f46e5" radius={[4, 4, 0, 0]} />
-                  <Bar dataKey="rop" name="AI ROP" fill="#f59e0b" radius={[4, 4, 0, 0]} />
-                </BarChart>
-              )}
-            </ResponsiveContainer>
-          </div>
-        </div>
+        </SpotlightSurface>
       </div>
-
-      {/* Row 3: Full-Width Showcase (Stacked Area Demand Wave | Capital Treemap | Radial Gauges) */}
-      <div className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
-        <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
-          <div className="flex items-center gap-2">
-            <div className="flex h-8 w-8 items-center justify-center rounded-lg bg-sky-50 text-sky-600">
-              {macroChartStyle === "area" ? (
-                <Activity className="h-4 w-4" />
-              ) : macroChartStyle === "treemap" ? (
-                <Grid className="h-4 w-4" />
-              ) : (
-                <Layers className="h-4 w-4" />
-              )}
-            </div>
-            <div>
-              <h3 className="text-sm font-semibold text-slate-900">
-                {macroChartStyle === "area"
-                  ? "Stacked Daily Demand Trajectory (21d History + 14d Forecast)"
-                  : macroChartStyle === "treemap"
-                  ? "Inventory Capital Heatmap (Treemap)"
-                  : "Operational Health Radial Gauges"}
-              </h3>
-              <p className="text-[11px] text-slate-500">
-                {macroChartStyle === "area"
-                  ? hasMultiStore && activeStoreId === "ALL"
-                    ? "Total daily unit demand stacked across all store locations"
-                    : "Total daily unit demand stacked by ABC revenue tiers"
-                  : macroChartStyle === "treemap"
-                  ? "Tile area = inventory capital ($) · Color = risk status · Click any tile to inspect SKU"
-                  : "Radial KPI completion rings across accuracy, stock health, ROP coverage & turnover"}
-              </p>
-            </div>
-          </div>
-
-          <div className="inline-flex rounded-lg border border-slate-200 bg-slate-50 p-0.5 text-xs">
-            {[
-              { id: "area", label: "Stacked Area" },
-              { id: "treemap", label: "Capital Treemap" },
-              { id: "radial", label: "Radial Gauges" },
-            ].map((tab) => (
-              <button
-                key={tab.id}
-                type="button"
-                onClick={() => setMacroChartStyle(tab.id)}
-                className={`rounded-md px-3 py-1 text-xs font-medium transition ${
-                  macroChartStyle === tab.id
-                    ? "bg-white text-slate-900 shadow-sm"
-                    : "text-slate-500 hover:text-slate-800"
-                }`}
-              >
-                {tab.label}
-              </button>
-            ))}
-          </div>
-        </div>
-
-        <div className="h-72 w-full">
-          {macroChartStyle === "area" && (
-            <ResponsiveContainer width="100%" height="100%">
-              <AreaChart
-                data={stackedAreaData}
-                margin={{ top: 10, right: 16, left: -8, bottom: 0 }}
-              >
-                <CartesianGrid strokeDasharray="3 3" stroke="#e2e8f0" />
-                <XAxis dataKey="date" tick={{ fontSize: 11, fill: "#64748b" }} minTickGap={16} />
-                <YAxis tick={{ fontSize: 11, fill: "#64748b" }} />
-                <Tooltip
-                  contentStyle={{
-                    backgroundColor: "#0f172a",
-                    border: "none",
-                    borderRadius: "10px",
-                    color: "#f8fafc",
-                    fontSize: "12px",
-                  }}
-                  labelFormatter={(label, payload) => {
-                    const row = payload?.[0]?.payload;
-                    return row ? `${row.fullDate} (${row.kind})` : label;
-                  }}
-                />
-                <Legend wrapperStyle={{ fontSize: "12px" }} />
-                {areaSeries.map((s) => (
-                  <Area
-                    key={s.key}
-                    type="monotone"
-                    dataKey={s.key}
-                    name={s.name}
-                    stackId="1"
-                    stroke={s.color}
-                    fill={s.color}
-                    fillOpacity={0.35}
-                    strokeWidth={2}
-                  />
-                ))}
-              </AreaChart>
-            </ResponsiveContainer>
-          )}
-
-          {macroChartStyle === "treemap" && (
-            <ResponsiveContainer width="100%" height="100%">
-              <Treemap
-                data={treemapData}
-                dataKey="size"
-                aspectRatio={4 / 3}
-                stroke="#ffffff"
-                content={
-                  <CustomTreemapNode
-                    onPick={(pid, sid) => onSelectProduct(pid, sid)}
-                  />
-                }
-              >
-                <Tooltip
-                  content={({ active, payload }) => {
-                    if (!active || !payload?.length) return null;
-                    const d = payload[0].payload;
-                    return (
-                      <DarkTooltipCard
-                        title={d.name}
-                        lines={[
-                          `Inventory Value: ${formatCurrency(d.inventory_value)}`,
-                          `Status: ${d.status}`,
-                          `SKU: ${d.product_id}`,
-                        ]}
-                      />
-                    );
-                  }}
-                />
-              </Treemap>
-            </ResponsiveContainer>
-          )}
-
-          {macroChartStyle === "radial" && (
-            <div className="grid h-full grid-cols-1 items-center gap-4 md:grid-cols-5">
-              <div className="h-64 md:col-span-3">
-                <ResponsiveContainer width="100%" height="100%">
-                  <RadialBarChart
-                    cx="50%"
-                    cy="52%"
-                    innerRadius="22%"
-                    outerRadius="95%"
-                    barSize={16}
-                    data={radialGaugeData}
-                    startAngle={180}
-                    endAngle={-180}
-                  >
-                    <RadialBar
-                      background={{ fill: "#f1f5f9" }}
-                      dataKey="value"
-                      cornerRadius={8}
-                    />
-                    <Tooltip
-                      content={({ active, payload }) => {
-                        if (!active || !payload?.length) return null;
-                        const d = payload[0].payload;
-                        return (
-                          <DarkTooltipCard
-                            title={d.name}
-                            lines={[`Score: ${d.value}%`]}
-                          />
-                        );
-                      }}
-                    />
-                  </RadialBarChart>
-                </ResponsiveContainer>
-              </div>
-              <div className="space-y-2.5 md:col-span-2">
-                {radialGaugeData.map((g) => (
-                  <div
-                    key={g.name}
-                    className="flex items-center justify-between rounded-xl border border-slate-100 bg-slate-50 px-3.5 py-2.5 text-xs"
-                  >
-                    <div className="flex items-center gap-2">
-                      <span
-                        className="h-3 w-3 rounded-full"
-                        style={{ backgroundColor: g.fill }}
-                      />
-                      <span className="font-medium text-slate-700">{g.name}</span>
-                    </div>
-                    <span className="text-sm font-bold text-slate-900">
-                      {formatNumber(g.value)}%
-                    </span>
-                  </div>
-                ))}
-              </div>
-            </div>
-          )}
-        </div>
-      </div>
-    </section>
+    </BlurFadeUpBlock>
   );
 }

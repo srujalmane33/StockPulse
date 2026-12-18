@@ -1,6 +1,12 @@
 import { useEffect, useState } from "react";
+import { AnimatePresence, motion } from "framer-motion";
 import { CheckCircle2, FileText, Loader2, PackagePlus, X } from "lucide-react";
-import { formatCurrency, getStatusBadgeClasses } from "../utils/formatters";
+import {
+  formatCurrency,
+  getStatusBadgeClasses,
+  getStatusDisplayLabel,
+} from "../utils/formatters";
+import { EDITORIAL_EASE, TactileButton } from "./MotionPrimitives";
 
 export default function PurchaseOrderModal({
   product,
@@ -29,13 +35,12 @@ export default function PurchaseOrderModal({
     }
   }, [product]);
 
-  if (!product) return null;
-
-  const estUnitCost = Number((product.price * 0.65).toFixed(2));
+  const estUnitCost = product ? Number((product.price * 0.65).toFixed(2)) : 0;
   const estTotal = Number((orderQty * estUnitCost).toFixed(2));
 
   const handleSubmit = (e) => {
     e.preventDefault();
+    if (!product) return;
     onSubmitPo({
       product_id: product.product_id,
       store_id: product.store_id,
@@ -47,170 +52,186 @@ export default function PurchaseOrderModal({
   };
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/60 p-4 backdrop-blur-sm">
-      <div className="w-full max-w-lg rounded-2xl border border-slate-200 bg-white shadow-2xl">
-        <div className="flex items-center justify-between border-b border-slate-200 px-6 py-4">
-          <div className="flex items-center gap-2.5">
-            <div className="flex h-9 w-9 items-center justify-center rounded-xl bg-indigo-50 text-indigo-600">
-              <FileText className="h-5 w-5" />
-            </div>
-            <div>
-              <h3 className="text-base font-semibold text-slate-900">
-                Generate Purchase Order
-              </h3>
-              <p className="text-xs text-slate-500">
-                Smart replenishment based on 14-day ML demand &amp; ROP
-              </p>
-            </div>
-          </div>
-          <button
-            type="button"
-            onClick={onClose}
-            className="rounded-lg p-1.5 text-slate-400 hover:bg-slate-100 hover:text-slate-600"
+    <AnimatePresence>
+      {product && (
+        <motion.div
+          initial={{ opacity: 0 }}
+          animate={{ opacity: 1 }}
+          exit={{ opacity: 0 }}
+          transition={{ duration: 0.2 }}
+          className="fixed inset-0 z-50 flex items-center justify-center bg-[#0F172A]/40 p-4 backdrop-blur-sm dark:bg-black/60"
+          onClick={onClose}
+        >
+          <motion.div
+            initial={{ opacity: 0, scale: 0.96, y: 10 }}
+            animate={{ opacity: 1, scale: 1, y: 0 }}
+            exit={{ opacity: 0, scale: 0.96, y: 10 }}
+            transition={{ duration: 0.22, ease: EDITORIAL_EASE }}
+            onClick={(e) => e.stopPropagation()}
+            className="w-full max-w-lg rounded-2xl border border-[#E2E8F0] bg-white shadow-2xl dark:border-[#1E293B] dark:bg-[#0F172A]"
           >
-            <X className="h-4 w-4" />
-          </button>
-        </div>
-
-        <form onSubmit={handleSubmit} className="space-y-4 p-6">
-          {/* Product Summary */}
-          <div className="rounded-xl border border-slate-200 bg-slate-50 p-4">
-            <div className="flex items-start justify-between gap-3">
-              <div>
-                <p className="text-sm font-semibold text-slate-900">
-                  {product.product_name}
-                </p>
-                <p className="text-xs font-mono text-slate-500">
-                  {product.product_id}
-                  {product.store_name ? ` · ${product.store_name}` : ""}
-                </p>
+            <div className="flex items-center justify-between border-b border-[#E2E8F0] px-6 py-4 dark:border-[#1E293B]">
+              <div className="flex items-center gap-2.5">
+                <div className="flex h-9 w-9 items-center justify-center rounded-xl border border-[#E2E8F0] bg-[#F8FAFC] text-[#0D9488] dark:border-[#1E293B] dark:bg-[#090D16] dark:text-teal-400">
+                  <FileText className="h-4 w-4" />
+                </div>
+                <div>
+                  <h3 className="text-sm font-bold text-[#0F172A] dark:text-white">
+                    Generate Purchase Order
+                  </h3>
+                  <p className="text-xs text-[#64748B] dark:text-slate-400">
+                    Smart replenishment based on 14-day ML demand &amp; ROP
+                  </p>
+                </div>
               </div>
-              <span
-                className={`rounded-full px-2.5 py-0.5 text-xs font-semibold ${getStatusBadgeClasses(
-                  product.status
-                )}`}
+              <button
+                type="button"
+                onClick={onClose}
+                className="rounded-lg p-1.5 text-[#64748B] hover:bg-slate-100 hover:text-[#0F172A] dark:text-slate-400 dark:hover:bg-slate-800 dark:hover:text-white"
               >
-                {product.status}
-              </span>
+                <X className="h-4 w-4" />
+              </button>
             </div>
-            <div className="mt-3 grid grid-cols-3 gap-2 border-t border-slate-200 pt-3 text-xs">
-              <div>
-                <span className="text-slate-500">Current Stock</span>
-                <p className="font-semibold text-slate-900">
-                  {product.current_stock} units
-                </p>
-              </div>
-              <div>
-                <span className="text-slate-500">Smart ROP</span>
-                <p className="font-semibold text-slate-900">
-                  {product.reorder_point} units
-                </p>
-              </div>
-              <div>
-                <span className="text-slate-500">14d Forecast</span>
-                <p className="font-semibold text-slate-900">
-                  {product.predicted_14d_demand} units
-                </p>
-              </div>
-            </div>
-          </div>
 
-          <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
-            <div>
-              <label className="mb-1 block text-xs font-semibold text-slate-700">
-                Order Quantity (units)
+            <form onSubmit={handleSubmit} className="space-y-4 p-6">
+              <div className="rounded-xl border border-[#E2E8F0] bg-[#F8FAFC] p-4 dark:border-[#1E293B] dark:bg-[#090D16]">
+                <div className="flex items-start justify-between gap-3">
+                  <div>
+                    <p className="text-sm font-semibold text-[#0F172A] dark:text-white">
+                      {product.product_name}
+                    </p>
+                    <p className="font-mono text-xs text-[#64748B] dark:text-slate-400">
+                      {product.product_id}
+                      {product.store_name ? ` · ${product.store_name}` : ""}
+                    </p>
+                  </div>
+                  <span
+                    className={`rounded-full px-2.5 py-0.5 text-[11px] font-semibold ${getStatusBadgeClasses(
+                      product.is_overstock ? "OVERSTOCK" : product.status
+                    )}`}
+                  >
+                    {getStatusDisplayLabel(product)}
+                  </span>
+                </div>
+                <div className="mt-3 grid grid-cols-3 gap-2 border-t border-[#E2E8F0] pt-3 text-xs tabular-nums dark:border-[#1E293B]">
+                  <div>
+                    <span className="text-[#64748B] dark:text-slate-400">Current Stock</span>
+                    <p className="font-semibold text-[#0F172A] dark:text-white">
+                      {product.current_stock} units
+                    </p>
+                  </div>
+                  <div>
+                    <span className="text-[#64748B] dark:text-slate-400">Smart ROP</span>
+                    <p className="font-semibold text-[#0F172A] dark:text-white">
+                      {product.reorder_point} units
+                    </p>
+                  </div>
+                  <div>
+                    <span className="text-[#64748B] dark:text-slate-400">14d Forecast</span>
+                    <p className="font-semibold text-[#0F172A] dark:text-white">
+                      {product.predicted_14d_demand} units
+                    </p>
+                  </div>
+                </div>
+              </div>
+
+              <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+                <div>
+                  <label className="mb-1 block text-xs font-semibold text-[#475569] dark:text-slate-300">
+                    Order Quantity (units)
+                  </label>
+                  <input
+                    type="number"
+                    min={1}
+                    required
+                    value={orderQty}
+                    onChange={(e) => setOrderQty(Number(e.target.value))}
+                    className="w-full rounded-lg border border-[#E2E8F0] bg-white px-3 py-2 text-sm font-medium tabular-nums text-[#0F172A] focus:border-[#0F172A] focus:outline-none dark:border-[#1E293B] dark:bg-[#090D16] dark:text-white dark:focus:border-teal-400"
+                  />
+                </div>
+                <div>
+                  <label className="mb-1 block text-xs font-semibold text-[#475569] dark:text-slate-300">
+                    Supplier Name
+                  </label>
+                  <input
+                    type="text"
+                    required
+                    value={supplierName}
+                    onChange={(e) => setSupplierName(e.target.value)}
+                    className="w-full rounded-lg border border-[#E2E8F0] bg-white px-3 py-2 text-sm text-[#0F172A] focus:border-[#0F172A] focus:outline-none dark:border-[#1E293B] dark:bg-[#090D16] dark:text-white dark:focus:border-teal-400"
+                  />
+                </div>
+              </div>
+
+              <div>
+                <label className="mb-1 block text-xs font-semibold text-[#475569] dark:text-slate-300">
+                  PO Notes
+                </label>
+                <textarea
+                  rows={2}
+                  value={notes}
+                  onChange={(e) => setNotes(e.target.value)}
+                  className="w-full rounded-lg border border-[#E2E8F0] bg-white px-3 py-2 text-xs text-[#475569] focus:border-[#0F172A] focus:outline-none dark:border-[#1E293B] dark:bg-[#090D16] dark:text-slate-300 dark:focus:border-teal-400"
+                />
+              </div>
+
+              <label className="flex cursor-pointer items-start gap-2.5 rounded-xl border border-teal-200 bg-teal-50/60 p-3 dark:border-teal-500/30 dark:bg-teal-500/10">
+                <input
+                  type="checkbox"
+                  checked={receiveNow}
+                  onChange={(e) => setReceiveNow(e.target.checked)}
+                  className="mt-0.5 h-4 w-4 rounded border-teal-300 text-[#0D9488] focus:ring-[#0D9488]"
+                />
+                <div className="text-xs">
+                  <span className="font-semibold text-[#0F172A] dark:text-white">
+                    Receive stock immediately (Demo Mode)
+                  </span>
+                  <p className="text-[#475569] dark:text-slate-300">
+                    Immediately adds {orderQty} units to inventory and recalculates stockout status.
+                  </p>
+                </div>
               </label>
-              <input
-                type="number"
-                min={1}
-                required
-                value={orderQty}
-                onChange={(e) => setOrderQty(Number(e.target.value))}
-                className="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm font-medium text-slate-900 focus:border-indigo-500 focus:outline-none"
-              />
-            </div>
-            <div>
-              <label className="mb-1 block text-xs font-semibold text-slate-700">
-                Supplier Name
-              </label>
-              <input
-                type="text"
-                required
-                value={supplierName}
-                onChange={(e) => setSupplierName(e.target.value)}
-                className="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm text-slate-900 focus:border-indigo-500 focus:outline-none"
-              />
-            </div>
-          </div>
 
-          <div>
-            <label className="mb-1 block text-xs font-semibold text-slate-700">
-              PO Notes
-            </label>
-            <textarea
-              rows={2}
-              value={notes}
-              onChange={(e) => setNotes(e.target.value)}
-              className="w-full rounded-lg border border-slate-300 px-3 py-2 text-xs text-slate-800 focus:border-indigo-500 focus:outline-none"
-            />
-          </div>
+              <div className="flex items-center justify-between rounded-xl border border-[#E2E8F0] bg-[#F8FAFC] px-4 py-3 text-[#0F172A] dark:border-[#1E293B] dark:bg-[#090D16] dark:text-white">
+                <div className="text-xs tabular-nums text-[#64748B] dark:text-slate-400">
+                  Est. Wholesale Cost ({formatCurrency(estUnitCost)}/unit)
+                </div>
+                <div className="text-base font-bold tabular-nums">
+                  {formatCurrency(estTotal)}
+                </div>
+              </div>
 
-          <label className="flex cursor-pointer items-start gap-2.5 rounded-xl border border-emerald-200 bg-emerald-50/70 p-3">
-            <input
-              type="checkbox"
-              checked={receiveNow}
-              onChange={(e) => setReceiveNow(e.target.checked)}
-              className="mt-0.5 h-4 w-4 rounded border-emerald-300 text-emerald-600 focus:ring-emerald-500"
-            />
-            <div className="text-xs">
-              <span className="font-semibold text-emerald-900">
-                Receive stock immediately (Demo Mode)
-              </span>
-              <p className="text-emerald-700">
-                Immediately adds {orderQty} units to MongoDB inventory and
-                recalculates stockout status.
-              </p>
-            </div>
-          </label>
-
-          <div className="flex items-center justify-between rounded-xl bg-slate-900 px-4 py-3 text-white">
-            <div className="text-xs text-slate-300">
-              Est. Wholesale Cost ({formatCurrency(estUnitCost)}/unit)
-            </div>
-            <div className="text-base font-bold">
-              {formatCurrency(estTotal)}
-            </div>
-          </div>
-
-          <div className="flex items-center justify-end gap-2 pt-2">
-            <button
-              type="button"
-              onClick={onClose}
-              className="rounded-lg border border-slate-200 px-4 py-2 text-xs font-semibold text-slate-700 hover:bg-slate-50"
-            >
-              Cancel
-            </button>
-            <button
-              type="submit"
-              disabled={submitting}
-              className="inline-flex items-center gap-1.5 rounded-lg bg-indigo-600 px-4 py-2 text-xs font-semibold text-white shadow-sm hover:bg-indigo-500 disabled:opacity-50"
-            >
-              {submitting ? (
-                <Loader2 className="h-4 w-4 animate-spin" />
-              ) : receiveNow ? (
-                <PackagePlus className="h-4 w-4" />
-              ) : (
-                <CheckCircle2 className="h-4 w-4" />
-              )}
-              {submitting
-                ? "Submitting..."
-                : receiveNow
-                ? "Create & Receive Stock"
-                : "Submit Purchase Order"}
-            </button>
-          </div>
-        </form>
-      </div>
-    </div>
+              <div className="flex items-center justify-end gap-2 pt-2">
+                <button
+                  type="button"
+                  onClick={onClose}
+                  className="rounded-lg border border-[#E2E8F0] px-4 py-2 text-xs font-semibold text-[#475569] hover:bg-slate-50 dark:border-[#1E293B] dark:text-slate-300 dark:hover:bg-slate-800"
+                >
+                  Cancel
+                </button>
+                <TactileButton
+                  type="submit"
+                  disabled={submitting}
+                  className="inline-flex items-center gap-1.5 rounded-lg bg-[#0F172A] px-4 py-2 text-xs font-semibold text-white transition hover:bg-[#1E293B] disabled:opacity-50 dark:bg-teal-500 dark:text-[#090D16] dark:hover:bg-teal-400"
+                >
+                  {submitting ? (
+                    <Loader2 className="h-4 w-4 animate-spin" />
+                  ) : receiveNow ? (
+                    <PackagePlus className="h-4 w-4" />
+                  ) : (
+                    <CheckCircle2 className="h-4 w-4" />
+                  )}
+                  {submitting
+                    ? "Submitting..."
+                    : receiveNow
+                    ? "Create & Receive Stock"
+                    : "Submit Purchase Order"}
+                </TactileButton>
+              </div>
+            </form>
+          </motion.div>
+        </motion.div>
+      )}
+    </AnimatePresence>
   );
 }

@@ -1,4 +1,5 @@
 import { useMemo, useState } from "react";
+import { AnimatePresence, motion } from "framer-motion";
 import {
   ArrowUpDown,
   FilePlus2,
@@ -13,9 +14,24 @@ import {
   formatNumber,
   getClusterBadgeClasses,
   getStatusBadgeClasses,
+  getStatusDisplayLabel,
 } from "../utils/formatters";
+import {
+  BlurFadeUpBlock,
+  EDITORIAL_EASE,
+  LowStockPulseDot,
+  SpotlightSurface,
+  StockProgressBar,
+  TactileButton,
+} from "./MotionPrimitives";
 
-const FILTERS = ["ALL", "CRITICAL", "WARNING", "HEALTHY", "OVERSTOCK"];
+const FILTERS = [
+  { id: "ALL", label: "All" },
+  { id: "CRITICAL", label: "Critical" },
+  { id: "WARNING", label: "Low Stock" },
+  { id: "HEALTHY", label: "Available" },
+  { id: "OVERSTOCK", label: "Overstock" },
+];
 
 export default function InventoryTable({
   products,
@@ -29,9 +45,9 @@ export default function InventoryTable({
   const [sortBy, setSortBy] = useState("days_until_stockout");
   const [sortDir, setSortDir] = useState("asc");
 
-  const filteredProducts = useMemo(() => {
-    const query = search.trim().toLowerCase();
+  const query = search.trim().toLowerCase();
 
+  const filteredProducts = useMemo(() => {
     return (products || [])
       .filter((p) => {
         if (statusFilter === "OVERSTOCK") {
@@ -52,7 +68,7 @@ export default function InventoryTable({
         const valB = Number(b[sortBy] ?? 0);
         return sortDir === "asc" ? valA - valB : valB - valA;
       });
-  }, [products, search, statusFilter, sortBy, sortDir]);
+  }, [products, query, statusFilter, sortBy, sortDir]);
 
   const toggleSort = (field) => {
     if (sortBy === field) {
@@ -64,240 +80,292 @@ export default function InventoryTable({
   };
 
   return (
-    <div className="rounded-2xl border border-slate-200 bg-white shadow-sm">
-      <div className="flex flex-wrap items-center justify-between gap-4 border-b border-slate-200 p-5">
-        <div>
-          <h2 className="text-base font-semibold text-slate-900">
-            Inventory Action Table
-          </h2>
-          <p className="text-xs text-slate-500">
-            Includes AI cluster segments, backtest accuracy, anomaly counts, and
-            smart PO generation
-          </p>
-        </div>
-
-        <div className="flex flex-wrap items-center gap-3">
-          <div className="relative">
-            <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400" />
-            <input
-              type="text"
-              value={search}
-              onChange={(e) => setSearch(e.target.value)}
-              placeholder="Search SKU, name, cluster..."
-              className="w-56 rounded-lg border border-slate-200 bg-slate-50 py-1.5 pl-9 pr-3 text-xs text-slate-800 focus:border-indigo-500 focus:bg-white focus:outline-none"
-            />
+    <BlurFadeUpBlock>
+      <SpotlightSurface hoverLift={false} className="overflow-hidden">
+        <div className="flex flex-wrap items-center justify-between gap-4 border-b border-[#E2E8F0] px-5 py-4 dark:border-[#1E293B]">
+          <div>
+            <p className="text-[10px] font-semibold uppercase tracking-[0.16em] text-[#64748B] dark:text-slate-400">
+              SKU Ledger
+            </p>
+            <h2 className="mt-0.5 text-sm font-bold text-[#0F172A] dark:text-white">
+              Inventory Action Table
+            </h2>
           </div>
 
-          <div className="flex flex-wrap gap-1 rounded-lg bg-slate-100 p-1">
-            {FILTERS.map((f) => (
-              <button
-                key={f}
-                type="button"
-                onClick={() => setStatusFilter(f)}
-                className={`rounded-md px-2.5 py-1 text-[11px] font-semibold transition ${
-                  statusFilter === f
-                    ? "bg-white text-slate-900 shadow-sm"
-                    : "text-slate-500 hover:text-slate-800"
-                }`}
-              >
-                {f}
-              </button>
-            ))}
-          </div>
-        </div>
-      </div>
+          <div className="flex flex-wrap items-center gap-3">
+            <div className="relative">
+              <Search className="pointer-events-none absolute left-3 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-[#94A3B8]" />
+              <input
+                type="text"
+                value={search}
+                onChange={(e) => setSearch(e.target.value)}
+                placeholder="Search SKU, name, cluster..."
+                className="w-56 rounded-lg border border-[#E2E8F0] bg-[#F8FAFC] py-1.5 pl-8 pr-3 text-xs text-[#0F172A] transition focus:border-[#0F172A] focus:bg-white focus:outline-none dark:border-[#1E293B] dark:bg-[#090D16] dark:text-white dark:focus:border-teal-400 dark:focus:bg-[#090D16]"
+              />
+            </div>
 
-      <div className="overflow-x-auto">
-        <table className="min-w-full divide-y divide-slate-200 text-left text-sm">
-          <thead className="bg-slate-50 text-xs font-semibold uppercase tracking-wider text-slate-500">
-            <tr>
-              <th className="px-5 py-3.5">Product / AI Segment</th>
-              <th
-                className="cursor-pointer px-4 py-3.5 hover:text-slate-800"
-                onClick={() => toggleSort("current_stock")}
-              >
-                <span className="inline-flex items-center gap-1">
-                  Stock <ArrowUpDown className="h-3 w-3" />
-                </span>
-              </th>
-              <th
-                className="cursor-pointer px-4 py-3.5 hover:text-slate-800"
-                onClick={() => toggleSort("predicted_14d_demand")}
-              >
-                <span className="inline-flex items-center gap-1">
-                  14d ML Forecast <ArrowUpDown className="h-3 w-3" />
-                </span>
-              </th>
-              <th className="px-4 py-3.5">AI ROP</th>
-              <th
-                className="cursor-pointer px-4 py-3.5 hover:text-slate-800"
-                onClick={() => toggleSort("days_until_stockout")}
-              >
-                <span className="inline-flex items-center gap-1">
-                  Days Left <ArrowUpDown className="h-3 w-3" />
-                </span>
-              </th>
-              <th className="px-4 py-3.5">Risk &amp; Anomalies</th>
-              <th className="px-5 py-3.5 text-right">Actions</th>
-            </tr>
-          </thead>
-          <tbody className="divide-y divide-slate-100 bg-white">
-            {filteredProducts.length === 0 ? (
-              <tr>
-                <td
-                  colSpan={7}
-                  className="px-5 py-10 text-center text-sm text-slate-500"
+            <div className="flex flex-wrap gap-1 rounded-lg border border-[#E2E8F0] bg-[#F8FAFC] p-0.5 dark:border-[#1E293B] dark:bg-[#090D16]">
+              {FILTERS.map((f) => (
+                <button
+                  key={f.id}
+                  type="button"
+                  onClick={() => setStatusFilter(f.id)}
+                  className={`rounded-md px-2.5 py-1 text-[11px] font-semibold transition ${
+                    statusFilter === f.id
+                      ? "bg-white text-[#0F172A] shadow-2xs dark:bg-slate-800 dark:text-white"
+                      : "text-[#64748B] hover:text-[#0F172A] dark:text-slate-400 dark:hover:text-white"
+                  }`}
                 >
-                  No products match the current filter.
-                </td>
+                  {f.label}
+                </button>
+              ))}
+            </div>
+          </div>
+        </div>
+
+        <div className="overflow-x-auto">
+          <table className="min-w-full divide-y divide-[#E2E8F0] text-left text-xs dark:divide-[#1E293B]">
+            <thead className="bg-[#F8FAFC] text-[10px] font-semibold uppercase tracking-[0.12em] text-[#64748B] dark:bg-[#090D16] dark:text-slate-400">
+              <tr>
+                <th className="px-5 py-3">Product / Segment</th>
+                <th
+                  className="cursor-pointer px-4 py-3 hover:text-[#0F172A] dark:hover:text-white"
+                  onClick={() => toggleSort("current_stock")}
+                >
+                  <span className="inline-flex items-center gap-1">
+                    Stock Level <ArrowUpDown className="h-3 w-3" />
+                  </span>
+                </th>
+                <th
+                  className="cursor-pointer px-4 py-3 hover:text-[#0F172A] dark:hover:text-white"
+                  onClick={() => toggleSort("predicted_14d_demand")}
+                >
+                  <span className="inline-flex items-center gap-1">
+                    14d ML Forecast <ArrowUpDown className="h-3 w-3" />
+                  </span>
+                </th>
+                <th className="px-4 py-3">AI ROP</th>
+                <th
+                  className="cursor-pointer px-4 py-3 hover:text-[#0F172A] dark:hover:text-white"
+                  onClick={() => toggleSort("days_until_stockout")}
+                >
+                  <span className="inline-flex items-center gap-1">
+                    Cover <ArrowUpDown className="h-3 w-3" />
+                  </span>
+                </th>
+                <th className="px-4 py-3">Status</th>
+                <th className="px-5 py-3 text-right">Actions</th>
               </tr>
-            ) : (
-              filteredProducts.map((product) => {
-                const rowKey = `${product.store_id || "default"}::${product.product_id}`;
-                const isSelected =
-                  rowKey === selectedProductKey ||
-                  product.product_id === selectedProductKey;
-                return (
-                  <tr
-                    key={rowKey}
-                    onClick={() => onSelectProduct(rowKey)}
-                    className={`cursor-pointer transition ${
-                      isSelected ? "bg-indigo-50/50" : "hover:bg-slate-50"
-                    }`}
+            </thead>
+
+            <tbody className="divide-y divide-[#E2E8F0] bg-white dark:divide-[#1E293B] dark:bg-[#0F172A]">
+              <AnimatePresence initial={false}>
+                {filteredProducts.length === 0 ? (
+                  <motion.tr
+                    key="empty-row"
+                    initial={{ opacity: 0 }}
+                    animate={{ opacity: 1 }}
+                    exit={{ opacity: 0 }}
                   >
-                    <td className="px-5 py-3.5">
-                      <div className="flex flex-wrap items-center gap-1.5 font-semibold text-slate-900">
-                        <span>{product.product_name}</span>
-                        {showStoreBadge && product.store_name && (
-                          <span
-                            className="inline-flex items-center gap-1 rounded-full bg-slate-100 px-2 py-0.5 text-[10px] font-semibold text-slate-700"
-                          >
-                            <span
-                              className="h-1.5 w-1.5 rounded-full"
-                              style={{ backgroundColor: product.store_color || "#4f46e5" }}
-                            />
-                            {product.store_name}
-                          </span>
-                        )}
-                      </div>
-                      <div className="mt-1 flex flex-wrap items-center gap-1.5 text-xs text-slate-500">
-                        <span className="font-mono">{product.product_id}</span>
-                        <span>·</span>
-                        <span>{formatCurrency(product.price)}</span>
-                        {product.abc_xyz_label && (
-                          <span
-                            className={`rounded-full px-2 py-0.5 text-[10px] font-semibold ${getClusterBadgeClasses(
-                              product.ai_cluster
-                            )}`}
-                          >
-                            {product.abc_xyz_label} · {product.ai_cluster}
-                          </span>
-                        )}
-                      </div>
-                    </td>
-
-                    <td className="px-4 py-3.5">
-                      <div className="font-semibold text-slate-900">
-                        {formatNumber(product.current_stock)} units
-                      </div>
-                      <div className="text-xs text-slate-500">
-                        {formatCurrency(product.inventory_value)}
-                      </div>
-                    </td>
-
-                    <td className="px-4 py-3.5">
-                      <div className="font-semibold text-slate-900">
-                        {formatNumber(product.predicted_14d_demand, 1)}{" "}
-                        <span className="text-xs font-normal text-slate-500">
-                          ({product.avg_daily_demand}/d)
-                        </span>
-                      </div>
-                      <div className="text-[11px] text-indigo-600">
-                        {formatModelName(product.model_used)} ·{" "}
-                        {product.accuracy_pct || 85}% acc
-                      </div>
-                    </td>
-
-                    <td className="px-4 py-3.5">
-                      <div className="font-medium text-slate-800">
-                        {product.reorder_point} units
-                      </div>
-                      {product.needs_reorder ? (
-                        <span className="text-[11px] font-medium text-rose-600">
-                          Order +{product.recommended_order_qty} ({product.ai_safety_stock_pct || 20}% buf)
-                        </span>
-                      ) : (
-                        <span className="text-[11px] text-slate-400">
-                          Above ROP ({product.ai_safety_stock_pct || 20}% buf)
-                        </span>
-                      )}
-                    </td>
-
-                    <td className="px-4 py-3.5 font-semibold text-slate-900">
-                      {product.days_until_stockout >= 999
-                        ? "999+ d"
-                        : `${product.days_until_stockout} d`}
-                    </td>
-
-                    <td className="px-4 py-3.5">
-                      <div className="flex flex-wrap items-center gap-1.5">
-                        <span
-                          className={`inline-flex items-center rounded-full px-2.5 py-0.5 text-xs font-semibold ${getStatusBadgeClasses(
-                            product.status
-                          )}`}
-                        >
-                          {product.status}
-                        </span>
-                        {product.anomaly_count > 0 && (
-                          <span className="inline-flex items-center gap-1 rounded-full bg-amber-50 px-2 py-0.5 text-[10px] font-semibold text-amber-700 ring-1 ring-amber-600/20">
-                            <Zap className="h-3 w-3" />
-                            {product.anomaly_count} spike/drop
-                          </span>
-                        )}
-                        {product.is_overstock && (
-                          <span className="inline-flex items-center gap-1 rounded-full bg-violet-50 px-2 py-0.5 text-[10px] font-semibold text-violet-700 ring-1 ring-violet-600/20">
-                            <Tag className="h-3 w-3" />
-                            -{product.suggested_discount_pct}%
-                          </span>
-                        )}
-                      </div>
-                    </td>
-
                     <td
-                      className="px-5 py-3.5 text-right"
-                      onClick={(e) => e.stopPropagation()}
+                      colSpan={7}
+                      className="px-5 py-10 text-center text-xs text-[#64748B] dark:text-slate-400"
                     >
-                      <div className="inline-flex items-center gap-2">
-                        <button
-                          type="button"
-                          onClick={() => onSelectProduct(rowKey)}
-                          className="inline-flex items-center gap-1 rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 text-xs font-medium text-slate-700 hover:bg-slate-50"
-                        >
-                          <LineChart className="h-3.5 w-3.5 text-indigo-600" />
-                          Chart
-                        </button>
-                        <button
-                          type="button"
-                          onClick={() => onOpenPoModal(product)}
-                          className={`inline-flex items-center gap-1 rounded-lg px-2.5 py-1.5 text-xs font-semibold transition ${
-                            product.status === "CRITICAL" ||
-                            product.needs_reorder
-                              ? "bg-indigo-600 text-white hover:bg-indigo-500"
-                              : "border border-slate-200 bg-slate-50 text-slate-700 hover:bg-slate-100"
-                          }`}
-                        >
-                          <FilePlus2 className="h-3.5 w-3.5" />
-                          Generate PO
-                        </button>
-                      </div>
+                      No products match the current filter.
                     </td>
-                  </tr>
-                );
-              })
-            )}
-          </tbody>
-        </table>
-      </div>
-    </div>
+                  </motion.tr>
+                ) : (
+                  filteredProducts.map((product, idx) => {
+                    const rowKey = `${product.store_id || "default"}::${
+                      product.product_id
+                    }`;
+                    const isSelected =
+                      rowKey === selectedProductKey ||
+                      product.product_id === selectedProductKey;
+                    const isSearchMatch = Boolean(query);
+
+                    const capacityRef = Math.max(
+                      product.current_stock || 1,
+                      (product.predicted_14d_demand || 1) * 1.6,
+                      (product.reorder_point || 1) * 2.2
+                    );
+                    const stockPct = Math.round(
+                      ((product.current_stock || 0) / capacityRef) * 100
+                    );
+                    const barColor =
+                      product.status === "CRITICAL"
+                        ? "#E11D48"
+                        : product.is_overstock
+                        ? "#475569"
+                        : product.status === "WARNING"
+                        ? "#64748B"
+                        : "#0D9488";
+
+                    const badgeStatus = product.is_overstock
+                      ? "OVERSTOCK"
+                      : product.status;
+
+                    return (
+                      <motion.tr
+                        key={rowKey}
+                        layout="position"
+                        initial={{ opacity: 0, y: 8 }}
+                        animate={{ opacity: 1, y: 0 }}
+                        exit={{ opacity: 0, x: -12 }}
+                        transition={{
+                          duration: 0.22,
+                          delay: Math.min(idx * 0.018, 0.22),
+                          ease: EDITORIAL_EASE,
+                        }}
+                        onClick={() => onSelectProduct(rowKey)}
+                        className={`cursor-pointer transition-colors ${
+                          isSelected
+                            ? "bg-teal-50/40 dark:bg-teal-500/10"
+                            : isSearchMatch
+                            ? "bg-slate-50/70 hover:bg-slate-100/70 dark:bg-slate-800/40 dark:hover:bg-slate-800/70"
+                            : "hover:bg-[#F8FAFC] dark:hover:bg-slate-800/40"
+                        }`}
+                      >
+                        <td className="px-5 py-3.5">
+                          <div className="flex flex-wrap items-center gap-1.5 font-semibold text-[#0F172A] dark:text-white">
+                            <span>{product.product_name}</span>
+                            {showStoreBadge && product.store_name && (
+                              <span className="inline-flex items-center gap-1 rounded-full border border-[#E2E8F0] bg-[#F8FAFC] px-2 py-0.5 text-[10px] font-medium text-[#475569] dark:border-[#1E293B] dark:bg-[#090D16] dark:text-slate-300">
+                                {product.store_name}
+                              </span>
+                            )}
+                          </div>
+                          <div className="mt-1 flex flex-wrap items-center gap-1.5 text-[11px] tabular-nums text-[#64748B] dark:text-slate-400">
+                            <span className="font-mono">{product.product_id}</span>
+                            <span>·</span>
+                            <span>{formatCurrency(product.price)}</span>
+                            {product.abc_xyz_label && (
+                              <span
+                                className={`rounded-full px-2 py-0.5 text-[10px] font-medium ${getClusterBadgeClasses(
+                                  product.ai_cluster
+                                )}`}
+                              >
+                                {product.abc_xyz_label} · {product.ai_cluster}
+                              </span>
+                            )}
+                          </div>
+                        </td>
+
+                        <td className="min-w-[140px] px-4 py-3.5 tabular-nums">
+                          <div className="flex items-baseline justify-between gap-2">
+                            <span className="font-semibold text-[#0F172A] dark:text-white">
+                              {formatNumber(product.current_stock)} u
+                            </span>
+                            <span className="text-[11px] text-[#64748B] dark:text-slate-400">
+                              {formatCurrency(product.inventory_value)}
+                            </span>
+                          </div>
+                          <div className="mt-1.5">
+                            <StockProgressBar
+                              pct={stockPct}
+                              barColor={barColor}
+                              heightClass="h-1.5"
+                            />
+                          </div>
+                        </td>
+
+                        <td className="px-4 py-3.5 tabular-nums">
+                          <div className="font-semibold text-[#0F172A] dark:text-white">
+                            {formatNumber(product.predicted_14d_demand, 1)}{" "}
+                            <span className="text-[11px] font-normal text-[#64748B] dark:text-slate-400">
+                              ({product.avg_daily_demand}/d)
+                            </span>
+                          </div>
+                          <div className="text-[11px] text-[#0D9488] dark:text-teal-400">
+                            {formatModelName(product.model_used)} ·{" "}
+                            {product.accuracy_pct || 85}%
+                          </div>
+                        </td>
+
+                        <td className="px-4 py-3.5 tabular-nums">
+                          <div className="font-medium text-[#0F172A] dark:text-white">
+                            {product.reorder_point} u
+                          </div>
+                          {product.needs_reorder ? (
+                            <span className="text-[11px] font-semibold text-[#E11D48] dark:text-rose-400">
+                              Order +{product.recommended_order_qty}
+                            </span>
+                          ) : (
+                            <span className="text-[11px] text-[#94A3B8] dark:text-slate-500">
+                              Above ROP ({product.ai_safety_stock_pct || 20}%)
+                            </span>
+                          )}
+                        </td>
+
+                        <td className="px-4 py-3.5 font-semibold tabular-nums text-[#0F172A] dark:text-white">
+                          {product.days_until_stockout >= 999
+                            ? "999+ d"
+                            : `${product.days_until_stockout} d`}
+                        </td>
+
+                        <td className="px-4 py-3.5">
+                          <div className="flex flex-wrap items-center gap-1.5">
+                            <motion.span
+                              layout
+                              className={`inline-flex items-center gap-1.5 rounded-full px-2.5 py-0.5 text-[11px] font-semibold transition-colors ${getStatusBadgeClasses(
+                                badgeStatus
+                              )}`}
+                            >
+                              {product.status === "CRITICAL" && (
+                                <LowStockPulseDot />
+                              )}
+                              {getStatusDisplayLabel(product)}
+                            </motion.span>
+                            {product.anomaly_count > 0 && (
+                              <span className="inline-flex items-center gap-1 rounded-full border border-[#E2E8F0] bg-[#F8FAFC] px-2 py-0.5 text-[10px] font-semibold tabular-nums text-[#475569] dark:border-[#1E293B] dark:bg-[#090D16] dark:text-slate-300">
+                                <Zap className="h-2.5 w-2.5 text-[#E11D48] dark:text-rose-400" />
+                                {product.anomaly_count}
+                              </span>
+                            )}
+                            {product.is_overstock && (
+                              <span className="inline-flex items-center gap-1 rounded-full border border-[#E2E8F0] bg-[#F8FAFC] px-2 py-0.5 text-[10px] font-semibold tabular-nums text-[#0F172A] dark:border-[#1E293B] dark:bg-[#090D16] dark:text-slate-200">
+                                <Tag className="h-2.5 w-2.5 text-[#0D9488] dark:text-teal-400" />
+                                -{product.suggested_discount_pct}%
+                              </span>
+                            )}
+                          </div>
+                        </td>
+
+                        <td
+                          className="px-5 py-3.5 text-right"
+                          onClick={(e) => e.stopPropagation()}
+                        >
+                          <div className="inline-flex items-center gap-2">
+                            <TactileButton
+                              onClick={() => onSelectProduct(rowKey)}
+                              className="inline-flex items-center gap-1 rounded-lg border border-[#E2E8F0] bg-white px-2.5 py-1.5 text-[11px] font-medium text-[#475569] transition hover:border-slate-300 hover:text-[#0F172A] dark:border-[#1E293B] dark:bg-[#090D16] dark:text-slate-300 dark:hover:border-slate-700 dark:hover:text-white"
+                            >
+                              <LineChart className="h-3.5 w-3.5 text-[#0D9488] dark:text-teal-400" />
+                              Chart
+                            </TactileButton>
+                            <TactileButton
+                              onClick={() => onOpenPoModal(product)}
+                              className={`inline-flex items-center gap-1 rounded-lg px-2.5 py-1.5 text-[11px] font-semibold transition ${
+                                product.status === "CRITICAL" ||
+                                product.needs_reorder
+                                  ? "bg-[#0F172A] text-white hover:bg-[#1E293B] dark:bg-teal-500 dark:text-[#090D16] dark:hover:bg-teal-400"
+                                  : "border border-[#E2E8F0] bg-[#F8FAFC] text-[#475569] hover:border-slate-300 hover:text-[#0F172A] dark:border-[#1E293B] dark:bg-[#090D16] dark:text-slate-300 dark:hover:border-slate-700 dark:hover:text-white"
+                              }`}
+                            >
+                              <FilePlus2 className="h-3.5 w-3.5" />
+                              Order
+                            </TactileButton>
+                          </div>
+                        </td>
+                      </motion.tr>
+                    );
+                  })
+                )}
+              </AnimatePresence>
+            </tbody>
+          </table>
+        </div>
+      </SpotlightSurface>
+    </BlurFadeUpBlock>
   );
 }

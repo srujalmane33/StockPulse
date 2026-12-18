@@ -1,10 +1,12 @@
 import express from "express";
+import mongoose from "mongoose";
 import multer from "multer";
 import axios from "axios";
 import FormData from "form-data";
+import zlib from "node:zlib";
 import fs from "fs/promises";
 import path from "path";
-import { createHash } from "crypto";
+import { createHash, randomUUID } from "crypto";
 import { fileURLToPath } from "url";
 
 import { Store } from "../models/Store.js";
@@ -13,6 +15,8 @@ import { PosTransaction } from "../models/PosTransaction.js";
 import { PurchaseOrder } from "../models/PurchaseOrder.js";
 import { StoreIntelligence } from "../models/StoreIntelligence.js";
 import { DatasetSession } from "../models/DatasetSession.js";
+import { ForecastCache } from "../models/ForecastCache.js";
+import { parseCsvAndBuildBaseline } from "../utils/fastCsvParser.js";
 import {
   computeSummary,
   recalculateProductMetrics,
@@ -20,6 +24,7 @@ import {
 import {
   askInventoryCopilot,
   buildMorningBriefing,
+  generateAiExecutiveBriefing,
 } from "../utils/aiCopilot.js";
 
 const router = express.Router();
@@ -96,6 +101,69 @@ function slugifyStoreId(name) {
   return base ? `store-${base}` : `store-${Date.now().toString().slice(-6)}`;
 }
 
+let migrationDone = false;
+const memoryForecastCache = new Map();
+const MAX_MEM_CACHE = 40;
+const forecastJobs = new Map();
+const MAX_JOBS = 60;
+
+function computeDatasetCacheKey(bufferOrText, scope = "default", leadTimeDays = 3) {
+  return createHash("sha256")
+    .update(bufferOrText)
+    .update(`|${scope}|${Number(leadTimeDays) || 3}`)
+    .digest("hex");
+}
+
+function setMemoryCache(key, entry) {
+  if (memoryForecastCache.has(key)) memoryForecastCache.delete(key);
+  memoryForecastCache.set(key, entry);
+  if (memoryForecastCache.size > MAX_MEM_CACHE) {
+    const oldest = memoryForecastCache.keys().next().value;
+    memoryForecastCache.delete(oldest);
+  }
+}
+
+async function getCachedDataset(cacheKey) {
+  if (!cacheKey) return null;
+  if (memoryForecastCache.has(cacheKey)) {
+    const hit = memoryForecastCache.get(cacheKey);
+    memoryForecastCache.delete(cacheKey);
+    memoryForecastCache.set(cacheKey, hit);
+    return hit;
+  }
+  const dbHit = await ForecastCache.findOne({ cache_key: cacheKey }).lean();
+  if (dbHit) {
+    setMemoryCache(cacheKey, dbHit);
+    return dbHit;
+  }
+  return null;
+}
+
+async function saveCachedDataset(cacheKey, data) {
+  if (!cacheKey || !data) return;
+  setMemoryCache(cacheKey, data);
+  try {
+    await ForecastCache.findOneAndUpdate(
+      { cache_key: cacheKey },
+      { $set: { cache_key: cacheKey, ...data, createdAt: new Date() } },
+      { upsert: true }
+    );
+  } catch (err) {
+    console.warn("ForecastCache write skipped:", err.message);
+  }
+}
+
+function setJobState(jobId, state) {
+  forecastJobs.set(jobId, {
+    ...state,
+    updatedAt: Date.now(),
+  });
+  if (forecastJobs.size > MAX_JOBS) {
+    const oldest = forecastJobs.keys().next().value;
+    forecastJobs.delete(oldest);
+  }
+}
+
 async function ensureDefaultStoresAndMigrate() {
   let stores = await Store.find().sort({ createdAt: 1 }).lean();
   if (stores.length === 0) {
@@ -110,40 +178,42 @@ async function ensureDefaultStoresAndMigrate() {
     stores = await Store.find().sort({ createdAt: 1 }).lean();
   }
 
-  const primaryStoreId = stores[0].store_id;
+  if (!migrationDone) {
+    migrationDone = true;
+    const primaryStoreId = stores[0].store_id;
 
-  // Migrate any legacy documents missing store_id
-  await Promise.all([
-    ProductForecast.updateMany(
-      { $or: [{ store_id: { $exists: false } }, { store_id: "" }, { store_id: null }] },
-      { $set: { store_id: primaryStoreId } }
-    ),
-    PosTransaction.updateMany(
-      { $or: [{ store_id: { $exists: false } }, { store_id: "" }, { store_id: null }] },
-      { $set: { store_id: primaryStoreId, store_name: stores[0].name } }
-    ),
-    PurchaseOrder.updateMany(
-      { $or: [{ store_id: { $exists: false } }, { store_id: "" }, { store_id: null }] },
-      { $set: { store_id: primaryStoreId, store_name: stores[0].name } }
-    ),
-    DatasetSession.updateMany(
-      { $or: [{ store_id: { $exists: false } }, { store_id: "" }, { store_id: null }] },
-      { $set: { store_id: primaryStoreId } }
-    ),
-  ]);
+    await Promise.all([
+      ProductForecast.updateMany(
+        { $or: [{ store_id: { $exists: false } }, { store_id: "" }, { store_id: null }] },
+        { $set: { store_id: primaryStoreId } }
+      ),
+      PosTransaction.updateMany(
+        { $or: [{ store_id: { $exists: false } }, { store_id: "" }, { store_id: null }] },
+        { $set: { store_id: primaryStoreId, store_name: stores[0].name } }
+      ),
+      PurchaseOrder.updateMany(
+        { $or: [{ store_id: { $exists: false } }, { store_id: "" }, { store_id: null }] },
+        { $set: { store_id: primaryStoreId, store_name: stores[0].name } }
+      ),
+      DatasetSession.updateMany(
+        { $or: [{ store_id: { $exists: false } }, { store_id: "" }, { store_id: null }] },
+        { $set: { store_id: primaryStoreId } }
+      ),
+    ]);
 
-  const legacyIntel = await StoreIntelligence.findOne({ key: "latest" }).lean();
-  if (legacyIntel) {
-    const existingPrimaryIntel = await StoreIntelligence.findOne({
-      key: primaryStoreId,
-    }).lean();
-    if (!existingPrimaryIntel) {
-      await StoreIntelligence.findOneAndUpdate(
-        { key: "latest" },
-        { $set: { key: primaryStoreId, store_id: primaryStoreId } }
-      );
-    } else {
-      await StoreIntelligence.deleteOne({ key: "latest" });
+    const legacyIntel = await StoreIntelligence.findOne({ key: "latest" }).lean();
+    if (legacyIntel) {
+      const existingPrimaryIntel = await StoreIntelligence.findOne({
+        key: primaryStoreId,
+      }).lean();
+      if (!existingPrimaryIntel) {
+        await StoreIntelligence.findOneAndUpdate(
+          { key: "latest" },
+          { $set: { key: primaryStoreId, store_id: primaryStoreId } }
+        );
+      } else {
+        await StoreIntelligence.deleteOne({ key: "latest" });
+      }
     }
   }
 
@@ -382,6 +452,216 @@ function computeDatasetBatchId(products = []) {
     .digest("hex");
 }
 
+async function bulkPersistSlices(slices = []) {
+  if (!slices.length) return;
+  const storeIds = slices.map((s) => s.storeId);
+  const allDocs = [];
+  const seenKeys = new Set();
+  const intelOps = [];
+
+  for (const slice of slices) {
+    const batchId = computeDatasetBatchId(slice.products || []);
+    const tagged = [];
+    for (const p of slice.products || []) {
+      const { _id, __v, ...rest } = p;
+      const docKey = `${slice.storeId}::${rest.product_id}`;
+      if (seenKeys.has(docKey)) continue;
+      seenKeys.add(docKey);
+      tagged.push({
+        ...rest,
+        store_id: slice.storeId,
+      });
+    }
+    allDocs.push(...tagged);
+    intelOps.push({
+      updateOne: {
+        filter: { key: slice.storeId },
+        update: {
+          $set: {
+            key: slice.storeId,
+            store_id: slice.storeId,
+            batch_id: batchId,
+            dataset_name: slice.datasetName || "uploaded.csv",
+            raw_csv_text: slice.rawCsvText || serializeProductsToCsv(tagged),
+            bundles: slice.bundles || [],
+            schema_info: slice.schemaInfo || { mapped_columns: {}, warnings: [] },
+          },
+        },
+        upsert: true,
+      },
+    });
+  }
+
+  await ProductForecast.deleteMany({ store_id: { $in: storeIds } });
+  const writes = [];
+  if (allDocs.length > 0) {
+    writes.push(ProductForecast.insertMany(allDocs, { ordered: false }));
+  }
+  if (intelOps.length > 0) {
+    writes.push(StoreIntelligence.bulkWrite(intelOps, { ordered: false }));
+  }
+  await Promise.all(writes);
+}
+
+async function runMlForStoreSlice({
+  storeId,
+  csvBuffer,
+  filename,
+  leadTimeDays = 3,
+}) {
+  const rawFileHash = createHash("sha256").update(csvBuffer).digest("hex");
+  let workingText = csvBuffer.toString("utf-8");
+
+  let mlResult = await forwardCsvBufferToMl(csvBuffer, filename, leadTimeDays);
+  const uploadedBatchId = computeDatasetBatchId(mlResult.products || []);
+
+  const session = await DatasetSession.findOne({
+    store_id: storeId,
+    known_hashes: { $in: [rawFileHash, uploadedBatchId] },
+  }).lean();
+
+  let restoredAddedCount = 0;
+  if (session?.added_products?.length) {
+    const existingIds = new Set(
+      (mlResult.products || []).map((p) => p.product_id.toLowerCase())
+    );
+    const missingProducts = session.added_products.filter(
+      (ap) => !existingIds.has(String(ap.product_id).toLowerCase())
+    );
+    if (missingProducts.length > 0) {
+      const missingRows = missingProducts.flatMap((ap) => ap.rows || []);
+      if (missingRows.length > 0) {
+        workingText = appendProductRowsToExistingCsv(
+          workingText,
+          mlResult.schema_info?.mapped_columns || {},
+          missingRows
+        );
+        mlResult = await forwardCsvBufferToMl(
+          Buffer.from(workingText, "utf-8"),
+          filename,
+          leadTimeDays
+        );
+        restoredAddedCount = missingProducts.length;
+      }
+    }
+  }
+
+  const finalBatchId = computeDatasetBatchId(mlResult.products || []);
+  await DatasetSession.findOneAndUpdate(
+    {
+      store_id: storeId,
+      known_hashes: { $in: [rawFileHash, uploadedBatchId, finalBatchId] },
+    },
+    {
+      $set: {
+        store_id: storeId,
+        current_batch_id: finalBatchId,
+        dataset_name: filename,
+      },
+      $addToSet: {
+        known_hashes: { $each: [rawFileHash, uploadedBatchId, finalBatchId] },
+      },
+    },
+    { upsert: true, new: true }
+  );
+
+  return {
+    storeId,
+    products: mlResult.products || [],
+    bundles: mlResult.bundles || [],
+    schemaInfo: mlResult.schema_info || null,
+    datasetName: filename,
+    rawCsvText: workingText,
+    restoredAddedCount,
+  };
+}
+
+async function runBackgroundMlJob(
+  jobId,
+  { slicesInput, cacheKey, scope, leadTimeDays, filename, returnStoreId }
+) {
+  setJobState(jobId, {
+    status: "processing",
+    stage: "Running ML tournament & IsolationForest anomaly detection...",
+    mlReady: false,
+    briefingReady: false,
+  });
+
+  try {
+    const mlSlices = await Promise.all(
+      slicesInput.map((s) =>
+        runMlForStoreSlice({
+          storeId: s.storeId,
+          csvBuffer: Buffer.from(s.csvText, "utf-8"),
+          filename: s.datasetName || filename,
+          leadTimeDays,
+        })
+      )
+    );
+
+    setJobState(jobId, {
+      status: "processing",
+      stage: "Saving ML forecasts & generating AI briefing...",
+      mlReady: true,
+      briefingReady: false,
+    });
+
+    await bulkPersistSlices(mlSlices);
+    const payload = await buildDashboardPayload(returnStoreId, {
+      includeAiBriefing: false,
+    });
+    const briefing = await generateAiExecutiveBriefing({
+      products: payload.products,
+      bundles: payload.bundles,
+      summary: payload.summary,
+      storeComparison: payload.storeComparison,
+    });
+    payload.briefing = briefing;
+    payload.mlReady = true;
+    payload.briefingReady = true;
+
+    await saveCachedDataset(cacheKey, {
+      scope,
+      lead_time_days: Number(leadTimeDays) || 3,
+      dataset_name: filename,
+      slices: mlSlices.map((s) => ({
+        storeId: s.storeId,
+        products: s.products,
+        bundles: s.bundles,
+        schemaInfo: s.schemaInfo,
+        datasetName: s.datasetName,
+        rawCsvText: s.rawCsvText,
+      })),
+      briefing,
+    });
+
+    const restoredTotal = mlSlices.reduce(
+      (sum, s) => sum + (s.restoredAddedCount || 0),
+      0
+    );
+
+    setJobState(jobId, {
+      status: "completed",
+      stage: "ML forecasting & AI briefing complete",
+      mlReady: true,
+      briefingReady: true,
+      cacheKey,
+      restoredAddedCount: restoredTotal,
+      payload,
+    });
+  } catch (error) {
+    const msg = formatMlError(error);
+    console.error(`Background ML job ${jobId} failed:`, msg);
+    setJobState(jobId, {
+      status: "failed",
+      stage: "ML refinement failed (showing baseline metrics)",
+      error: msg,
+      mlReady: false,
+      briefingReady: false,
+    });
+  }
+}
+
 async function persistForecastBatch(
   storeId,
   products,
@@ -390,29 +670,16 @@ async function persistForecastBatch(
   datasetName = "uploaded.csv",
   rawCsvText = ""
 ) {
-  const batchId = computeDatasetBatchId(products);
-  const taggedProducts = products.map((p) => ({
-    ...p,
-    store_id: storeId,
-  }));
-
-  await ProductForecast.deleteMany({ store_id: storeId });
-  if (taggedProducts.length > 0) {
-    await ProductForecast.insertMany(taggedProducts);
-  }
-  await StoreIntelligence.findOneAndUpdate(
-    { key: storeId },
+  await bulkPersistSlices([
     {
-      key: storeId,
-      store_id: storeId,
-      batch_id: batchId,
-      dataset_name: datasetName,
-      raw_csv_text: rawCsvText || serializeProductsToCsv(taggedProducts),
-      bundles: bundles || [],
-      schema_info: schemaInfo || { mapped_columns: {}, warnings: [] },
+      storeId,
+      products,
+      bundles,
+      schemaInfo,
+      datasetName,
+      rawCsvText,
     },
-    { upsert: true, new: true }
-  );
+  ]);
   return ProductForecast.find({ store_id: storeId })
     .sort({
       days_until_stockout: 1,
@@ -421,7 +688,10 @@ async function persistForecastBatch(
     .lean();
 }
 
-async function buildDashboardPayload(requestedStoreId = null) {
+async function buildDashboardPayload(
+  requestedStoreId = null,
+  { includeAiBriefing = true } = {}
+) {
   const stores = await ensureDefaultStoresAndMigrate();
   const activeStoreId = await resolveStoreId(requestedStoreId, stores);
   const storeById = new Map(stores.map((s) => [s.store_id, s]));
@@ -501,22 +771,36 @@ async function buildDashboardPayload(requestedStoreId = null) {
 
   const activeIntel = isAllMode ? null : intelByStore.get(activeStoreId);
   const activeBatchId = activeIntel?.batch_id;
+  const activeBatchPairs = isAllMode
+    ? stores
+        .map((st) => {
+          const bId = intelByStore.get(st.store_id)?.batch_id;
+          return bId ? { store_id: st.store_id, batch_id: bId } : null;
+        })
+        .filter(Boolean)
+    : activeBatchId
+    ? [{ store_id: activeStoreId, batch_id: activeBatchId }]
+    : [];
 
   const [recentTransactions, purchaseOrders] = await Promise.all([
-    isAllMode
-      ? PosTransaction.find().sort({ createdAt: -1 }).limit(25).lean()
-      : activeBatchId
-      ? PosTransaction.find({ store_id: activeStoreId, batch_id: activeBatchId })
+    activeBatchPairs.length > 0
+      ? PosTransaction.find(
+          activeBatchPairs.length === 1
+            ? activeBatchPairs[0]
+            : { $or: activeBatchPairs }
+        )
           .sort({ createdAt: -1 })
-          .limit(20)
+          .limit(isAllMode ? 25 : 20)
           .lean()
       : Promise.resolve([]),
-    isAllMode
-      ? PurchaseOrder.find().sort({ createdAt: -1 }).limit(25).lean()
-      : activeBatchId
-      ? PurchaseOrder.find({ store_id: activeStoreId, batch_id: activeBatchId })
+    activeBatchPairs.length > 0
+      ? PurchaseOrder.find(
+          activeBatchPairs.length === 1
+            ? activeBatchPairs[0]
+            : { $or: activeBatchPairs }
+        )
           .sort({ createdAt: -1 })
-          .limit(20)
+          .limit(isAllMode ? 25 : 20)
           .lean()
       : Promise.resolve([]),
   ]);
@@ -527,7 +811,9 @@ async function buildDashboardPayload(requestedStoreId = null) {
     populated_store_count: storeComparison.filter((s) => s.total_products > 0)
       .length,
   };
-  const briefing = buildMorningBriefing(scopedProducts, scopedBundles, summary);
+  const briefing = includeAiBriefing
+    ? buildMorningBriefing(scopedProducts, scopedBundles, summary)
+    : null;
 
   return {
     stores,
@@ -538,6 +824,8 @@ async function buildDashboardPayload(requestedStoreId = null) {
     products: scopedProducts,
     bundles: scopedBundles,
     briefing,
+    mlReady: scopedProducts.some((p) => p.model_used !== "baseline_moving_average"),
+    briefingReady: Boolean(briefing),
     datasetName: isAllMode
       ? `${stores.length} Stores Network`
       : activeIntel?.dataset_name || null,
@@ -784,7 +1072,107 @@ router.get("/sample-csv", async (_req, res) => {
   }
 });
 
-// POST /api/inventory/upload-csv — forward in-memory CSV to Python ML, persist per store (auto-splits multi-store CSVs)
+async function applyCachedSlicesAndBuildPayload({
+  cached,
+  requestedStoreId,
+  stores,
+  filename,
+}) {
+  const isMulti =
+    cached.scope === "MULTI" ||
+    (Array.isArray(cached.slices) && cached.slices.length > 1);
+  const singleTargetStoreId =
+    requestedStoreId && requestedStoreId !== "ALL"
+      ? await resolveStoreId(requestedStoreId, stores)
+      : stores[0].store_id;
+
+  let slicesToPersist = cached.slices || [];
+  if (isMulti) {
+    const existingIds = new Set(stores.map((s) => s.store_id));
+    const missingStoreOps = [];
+    let nextIdx = stores.length;
+    for (const s of slicesToPersist) {
+      if (s.storeId && !existingIds.has(s.storeId)) {
+        existingIds.add(s.storeId);
+        missingStoreOps.push({
+          updateOne: {
+            filter: { store_id: s.storeId },
+            update: {
+              $setOnInsert: {
+                store_id: s.storeId,
+                name: s.storeName || s.storeId,
+                location: s.storeName || s.storeId,
+                store_type: "Mall Outlet",
+                manager_name: "Store Manager",
+                color: STORE_PALETTE[nextIdx % STORE_PALETTE.length],
+              },
+            },
+            upsert: true,
+          },
+        });
+        nextIdx += 1;
+      }
+    }
+    if (missingStoreOps.length > 0) {
+      await Store.bulkWrite(missingStoreOps, { ordered: false });
+    }
+  } else {
+    slicesToPersist = slicesToPersist.map((s) => ({
+      ...s,
+      storeId: singleTargetStoreId,
+      datasetName: filename || s.datasetName || cached.dataset_name || "uploaded.csv",
+    }));
+  }
+
+  await bulkPersistSlices(slicesToPersist);
+  const returnStoreId = isMulti
+    ? "ALL"
+    : requestedStoreId === "ALL"
+    ? "ALL"
+    : singleTargetStoreId;
+  const payload = await buildDashboardPayload(returnStoreId, {
+    includeAiBriefing: false,
+  });
+  if (cached.briefing) payload.briefing = cached.briefing;
+  payload.mlReady = true;
+  payload.briefingReady = Boolean(payload.briefing);
+  return payload;
+}
+
+// POST /api/inventory/activate-cache — restore a cached CSV dataset in MongoDB using only its cacheKey
+router.post("/activate-cache", async (req, res) => {
+  try {
+    const { cacheKey, store_id, filename } = req.body || {};
+    if (!cacheKey) {
+      return res.json({ cacheHit: false });
+    }
+    const cached = await getCachedDataset(cacheKey);
+    if (!cached?.slices?.length) {
+      return res.json({ cacheHit: false });
+    }
+    const stores = await ensureDefaultStoresAndMigrate();
+    const payload = await applyCachedSlicesAndBuildPayload({
+      cached,
+      requestedStoreId: store_id || null,
+      stores,
+      filename: filename || cached.dataset_name,
+    });
+    return res.json({
+      message: `Loaded cached ML forecast (${payload.products.length} SKUs) instantaneously.`,
+      cacheHit: true,
+      cacheKey,
+      jobStatus: "completed",
+      mlReady: true,
+      briefingReady: Boolean(payload.briefing),
+      ...payload,
+    });
+  } catch (error) {
+    console.warn("Cache activation fallback:", error.message);
+    return res.json({ cacheHit: false });
+  }
+});
+
+// POST /api/inventory/upload-csv — fast CSV parse + single bulk DB write + async ML & AI briefing job
 router.post("/upload-csv", upload.single("file"), async (req, res) => {
   try {
     if (!req.file) {
@@ -793,95 +1181,388 @@ router.post("/upload-csv", upload.single("file"), async (req, res) => {
 
     const stores = await ensureDefaultStoresAndMigrate();
     const requestedStoreId = req.query.store_id || req.body?.store_id || null;
-    const leadTimeDays = req.query.lead_time_days || 3;
-    const filename = req.file.originalname || "uploaded.csv";
-    const rawText = req.file.buffer.toString("utf-8");
+    const leadTimeDays = Number(req.query.lead_time_days || 3) || 3;
+    const rawOriginalName = req.file.originalname || "uploaded.csv";
+    const filename = rawOriginalName.replace(/\.gz$/i, "") || "uploaded.csv";
+    const isGzipped =
+      req.file.buffer.length >= 2 &&
+      req.file.buffer[0] === 0x1f &&
+      req.file.buffer[1] === 0x8b;
+    const csvBuffer = isGzipped
+      ? zlib.gunzipSync(req.file.buffer)
+      : req.file.buffer;
+    const fileCacheKey = computeDatasetCacheKey(
+      csvBuffer,
+      "FILE",
+      leadTimeDays
+    );
 
-    // Check if the uploaded CSV has a store/branch column with multiple stores
-    const multiSlices = splitCsvByStoreColumn(rawText);
-    if (multiSlices && multiSlices.length > 1) {
-      let totalProducts = 0;
-      for (const slice of multiSlices) {
-        const candidateId = slugifyStoreId(slice.storeLabel);
-        let existingStore = await Store.findOne({
-          $or: [{ store_id: candidateId }, { name: slice.storeLabel }],
-        }).lean();
-
-        if (!existingStore) {
-          const currentCount = await Store.countDocuments();
-          existingStore = await Store.create({
-            store_id: candidateId,
-            name: slice.storeLabel,
-            location: slice.storeLabel,
-            store_type: "Mall Outlet",
-            color: STORE_PALETTE[currentCount % STORE_PALETTE.length],
-          });
-        }
-
-        const { mlResult } = await processIncomingCsvForStore(
-          existingStore.store_id,
-          Buffer.from(slice.csvText, "utf-8"),
-          `${existingStore.store_id}_${filename}`,
-          leadTimeDays
-        );
-        totalProducts += (mlResult.products || []).length;
-      }
-
-      const payload = await buildDashboardPayload("ALL");
+    // 0. Check dataset cache BEFORE parsing CSV for instant re-upload response
+    const preParsedHit = await getCachedDataset(fileCacheKey);
+    if (preParsedHit?.slices?.length) {
+      const payload = await applyCachedSlicesAndBuildPayload({
+        cached: preParsedHit,
+        requestedStoreId,
+        stores,
+        filename,
+      });
       return res.json({
-        message: `Auto-detected ${multiSlices.length} stores in CSV and forecasted ${totalProducts} SKU records.`,
+        message: `Loaded cached ML forecast (${payload.products.length} SKUs) instantaneously.`,
+        cacheHit: true,
+        cacheKey: fileCacheKey,
+        jobStatus: "completed",
+        mlReady: true,
+        briefingReady: Boolean(payload.briefing),
         ...payload,
       });
     }
 
-    // Single-store upload
-    const targetStoreId =
+    const rawText = csvBuffer.toString("utf-8");
+
+    // 1. Fast in-memory CSV parse & schema validation
+    const parsed = parseCsvAndBuildBaseline(rawText, leadTimeDays);
+    if (parsed.error) {
+      return res.status(400).json({ error: parsed.error });
+    }
+
+    const isMultiStoreCsv = parsed.isMultiStore;
+    const singleTargetStoreId =
       requestedStoreId && requestedStoreId !== "ALL"
         ? await resolveStoreId(requestedStoreId, stores)
         : stores[0].store_id;
-
-    const { mlResult, restoredAddedCount } = await processIncomingCsvForStore(
-      targetStoreId,
-      req.file.buffer,
-      filename,
+    const cacheScope = isMultiStoreCsv ? "MULTI" : "SINGLE";
+    const legacyScopeKey = computeDatasetCacheKey(
+      csvBuffer,
+      isMultiStoreCsv ? "MULTI" : singleTargetStoreId,
       leadTimeDays
     );
-    const payload = await buildDashboardPayload(
-      requestedStoreId === "ALL" ? "ALL" : targetStoreId
-    );
 
-    const warnings = mlResult.schema_info?.warnings || [];
-    const notes = [];
-    if (restoredAddedCount > 0) {
-      notes.push(`restored ${restoredAddedCount} previously added product(s)`);
+    const legacyHit = await getCachedDataset(legacyScopeKey);
+    if (legacyHit?.slices?.length) {
+      await saveCachedDataset(fileCacheKey, {
+        ...legacyHit,
+        scope: cacheScope,
+      });
+      const payload = await applyCachedSlicesAndBuildPayload({
+        cached: { ...legacyHit, scope: cacheScope },
+        requestedStoreId,
+        stores,
+        filename,
+      });
+      return res.json({
+        message: `Loaded cached ML forecast (${payload.products.length} SKUs) instantaneously.`,
+        cacheHit: true,
+        cacheKey: fileCacheKey,
+        jobStatus: "completed",
+        mlReady: true,
+        briefingReady: Boolean(payload.briefing),
+        ...payload,
+      });
     }
-    if (warnings.length > 0) {
-      notes.push(warnings[0]);
-    }
-    const suffix = notes.length > 0 ? ` (${notes.join("; ")})` : "";
-    const targetStoreName =
-      stores.find((s) => s.store_id === targetStoreId)?.name || targetStoreId;
 
-    res.json({
-      message: `Forecasted ${(mlResult.products || []).length} products for ${targetStoreName}.${suffix}`,
+    // 2. Ensure any newly detected stores from multi-store CSV exist in bulk
+    let updatedStores = stores;
+    const resolvedSlices = [];
+    if (isMultiStoreCsv) {
+      const storeBySlugOrName = new Map();
+      for (const s of stores) {
+        storeBySlugOrName.set(s.store_id, s);
+        storeBySlugOrName.set(String(s.name).toLowerCase(), s);
+      }
+
+      const newStoreOps = [];
+      let nextIdx = stores.length;
+      for (const slice of parsed.slices) {
+        const candidateId = slugifyStoreId(slice.storeLabel);
+        let match =
+          storeBySlugOrName.get(candidateId) ||
+          storeBySlugOrName.get(slice.storeLabel.toLowerCase());
+        if (!match) {
+          match = {
+            store_id: candidateId,
+            name: slice.storeLabel,
+            location: slice.storeLabel,
+            store_type: "Mall Outlet",
+            manager_name: "Store Manager",
+            color: STORE_PALETTE[nextIdx % STORE_PALETTE.length],
+          };
+          nextIdx += 1;
+          storeBySlugOrName.set(candidateId, match);
+          newStoreOps.push({
+            updateOne: {
+              filter: { store_id: candidateId },
+              update: { $setOnInsert: match },
+              upsert: true,
+            },
+          });
+        }
+        resolvedSlices.push({
+          storeId: match.store_id,
+          storeName: match.name,
+          datasetName: `${match.store_id}_${filename}`,
+          csvText: slice.csvText,
+          products: slice.products,
+          bundles: [],
+          schemaInfo: parsed.schemaInfo,
+        });
+      }
+
+      if (newStoreOps.length > 0) {
+        await Store.bulkWrite(newStoreOps, { ordered: false });
+        updatedStores = await Store.find().sort({ createdAt: 1 }).lean();
+      }
+    } else {
+      const slice = parsed.slices[0];
+      resolvedSlices.push({
+        storeId: singleTargetStoreId,
+        storeName:
+          stores.find((s) => s.store_id === singleTargetStoreId)?.name ||
+          singleTargetStoreId,
+        datasetName: filename,
+        csvText: rawText,
+        products: slice.products,
+        bundles: [],
+        schemaInfo: parsed.schemaInfo,
+      });
+    }
+
+    const returnStoreId = isMultiStoreCsv
+      ? "ALL"
+      : requestedStoreId === "ALL"
+      ? "ALL"
+      : singleTargetStoreId;
+
+    // 3. Single bulk DB write of baseline SKU records (non-blocking ML + AI briefing)
+    await bulkPersistSlices(resolvedSlices);
+
+    const jobId = randomUUID();
+    setJobState(jobId, {
+      status: "queued",
+      stage: "Queued ML tournament & AI briefing...",
+      mlReady: false,
+      briefingReady: false,
+      cacheKey: fileCacheKey,
+    });
+
+    setImmediate(() => {
+      runBackgroundMlJob(jobId, {
+        slicesInput: resolvedSlices.map((s) => ({
+          storeId: s.storeId,
+          datasetName: s.datasetName,
+          csvText: s.csvText,
+        })),
+        cacheKey: fileCacheKey,
+        scope: cacheScope,
+        leadTimeDays,
+        filename,
+        returnStoreId,
+      });
+    });
+
+    // 5. Return immediate summary metrics & baseline products (<1-2s)
+    const storeById = new Map(updatedStores.map((s) => [s.store_id, s]));
+    const immediateProducts = resolvedSlices.flatMap((s) => {
+      const st = storeById.get(s.storeId);
+      return s.products.map((p) => ({
+        ...p,
+        store_id: s.storeId,
+        store_name: st?.name || s.storeId,
+        store_location: st?.location || "",
+        store_color: st?.color || "#4f46e5",
+      }));
+    });
+    const immediateSummary = {
+      ...computeSummary(immediateProducts, []),
+      store_count: updatedStores.length,
+      populated_store_count: new Set(
+        resolvedSlices.map((s) => s.storeId)
+      ).size,
+    };
+
+    const payload =
+      returnStoreId === "ALL" && updatedStores.length > resolvedSlices.length
+        ? await buildDashboardPayload("ALL", { includeAiBriefing: false })
+        : {
+            stores: updatedStores,
+            activeStoreId: returnStoreId,
+            activeStore:
+              returnStoreId === "ALL"
+                ? null
+                : storeById.get(returnStoreId) || null,
+            storeComparison: updatedStores.map((st) => {
+              const stProds = immediateProducts.filter(
+                (p) => p.store_id === st.store_id
+              );
+              return {
+                store_id: st.store_id,
+                name: st.name,
+                location: st.location,
+                store_type: st.store_type,
+                manager_name: st.manager_name,
+                color: st.color,
+                dataset_name:
+                  resolvedSlices.find((s) => s.storeId === st.store_id)
+                    ?.datasetName || null,
+                avg_stock_cover_days:
+                  stProds.length > 0
+                    ? Number(
+                        (
+                          stProds.reduce(
+                            (acc, p) =>
+                              acc + Math.min(90, p.days_until_stockout || 0),
+                            0
+                          ) / stProds.length
+                        ).toFixed(1)
+                      )
+                    : 0,
+                ...computeSummary(stProds, []),
+              };
+            }),
+            summary: immediateSummary,
+            products: immediateProducts,
+            bundles: [],
+            briefing: null,
+            datasetName:
+              returnStoreId === "ALL"
+                ? `${updatedStores.length} Stores Network`
+                : filename,
+            schemaInfo: parsed.schemaInfo,
+            recentTransactions: [],
+            purchaseOrders: [],
+          };
+
+    return res.json({
+      message: `Uploaded ${immediateProducts.length} SKUs. Refining ML forecasts & AI briefing in background...`,
+      cacheHit: false,
+      cacheKey: fileCacheKey,
+      jobId,
+      jobStatus: "processing",
+      mlReady: false,
+      briefingReady: false,
       ...payload,
     });
   } catch (error) {
-    const msg = formatMlError(error);
-    console.error("CSV upload/forecast failed:", msg);
-    res
-      .status(
-        error?.response?.status && error.response.status < 500
-          ? error.response.status
-          : 502
-      )
-      .json({
-        error: msg,
-      });
+    const msg = error?.message || "CSV upload failed.";
+    console.error("CSV upload failed:", msg);
+    res.status(500).json({ error: msg });
   }
 });
 
-// POST /api/inventory/load-sample — load sample dataset for active store OR 3-store network
+// GET /api/inventory/jobs/:jobId — poll background ML + AI briefing job status
+router.get("/jobs/:jobId", async (req, res) => {
+  const job = forecastJobs.get(req.params.jobId);
+  if (!job) {
+    return res.status(404).json({ error: "Forecast job not found." });
+  }
+  if (job.status === "completed") {
+    return res.json({
+      jobId: req.params.jobId,
+      status: "completed",
+      stage: job.stage,
+      mlReady: true,
+      briefingReady: true,
+      restoredAddedCount: job.restoredAddedCount || 0,
+      ...(job.payload || {}),
+    });
+  }
+  return res.json({
+    jobId: req.params.jobId,
+    status: job.status,
+    stage: job.stage,
+    mlReady: Boolean(job.mlReady),
+    briefingReady: Boolean(job.briefingReady),
+    error: job.error || null,
+  });
+});
+
+// POST /api/inventory/forecast/run — trigger background ML forecast refresh on active store(s)
+router.post("/forecast/run", async (req, res) => {
+  try {
+    const stores = await ensureDefaultStoresAndMigrate();
+    const requestedStoreId = req.body?.store_id || req.query?.store_id || null;
+    const activeStoreId = await resolveStoreId(requestedStoreId, stores);
+    const leadTimeDays = Number(req.body?.lead_time_days || 3) || 3;
+
+    const targetStoreIds =
+      activeStoreId === "ALL"
+        ? stores.map((s) => s.store_id)
+        : [activeStoreId];
+    const intels = await StoreIntelligence.find({
+      key: { $in: targetStoreIds },
+    }).lean();
+
+    const slicesInput = intels
+      .filter((i) => i.raw_csv_text)
+      .map((i) => ({
+        storeId: i.store_id || i.key,
+        datasetName: i.dataset_name || `${i.key}.csv`,
+        csvText: i.raw_csv_text,
+      }));
+
+    if (slicesInput.length === 0) {
+      return res.status(400).json({ error: "No active CSV dataset to forecast." });
+    }
+
+    const jobId = randomUUID();
+    const cacheKey = computeDatasetCacheKey(
+      slicesInput.map((s) => s.csvText).join("\n"),
+      activeStoreId,
+      leadTimeDays
+    );
+    setJobState(jobId, {
+      status: "queued",
+      stage: "Running ML forecast tournament...",
+      mlReady: false,
+      briefingReady: false,
+    });
+
+    setImmediate(() => {
+      runBackgroundMlJob(jobId, {
+        slicesInput,
+        cacheKey,
+        scope: activeStoreId,
+        leadTimeDays,
+        filename: slicesInput[0].datasetName,
+        returnStoreId: activeStoreId,
+      });
+    });
+
+    res.json({
+      jobId,
+      jobStatus: "processing",
+      mlReady: false,
+      briefingReady: false,
+    });
+  } catch (error) {
+    console.error("Forecast trigger error:", error);
+    res.status(500).json({ error: "Failed to start ML forecast job." });
+  }
+});
+
+// GET /api/inventory/ai/briefing — asynchronous AI executive briefing endpoint
+router.get("/ai/briefing", async (req, res) => {
+  try {
+    const requestedStoreId = req.query.store_id || null;
+    const payload = await buildDashboardPayload(requestedStoreId, {
+      includeAiBriefing: false,
+    });
+    if (!payload.products.length) {
+      return res.json({ briefing: null, briefingReady: false });
+    }
+    const briefing = await generateAiExecutiveBriefing({
+      products: payload.products,
+      bundles: payload.bundles,
+      summary: payload.summary,
+      storeComparison: payload.storeComparison,
+    });
+    res.json({ briefing, briefingReady: true });
+  } catch (error) {
+    console.error("AI briefing error:", error);
+    res.status(500).json({ error: "Failed to generate AI briefing." });
+  }
+});
+
+// POST /api/inventory/load-sample — load sample dataset (cached + parallelized)
 router.post("/load-sample", async (req, res) => {
   try {
     const stores = await ensureDefaultStoresAndMigrate();
@@ -892,11 +1573,10 @@ router.post("/load-sample", async (req, res) => {
       requestedStoreId === "ALL";
 
     if (isNetwork) {
-      // Ensure the 3 demo stores exist and populate each with its own realistic dataset
-      for (const demo of DEMO_STORES) {
-        await Store.findOneAndUpdate(
-          { store_id: demo.store_id },
-          {
+      const storeOps = DEMO_STORES.map((demo) => ({
+        updateOne: {
+          filter: { store_id: demo.store_id },
+          update: {
             $setOnInsert: {
               store_id: demo.store_id,
               name: demo.name,
@@ -906,26 +1586,63 @@ router.post("/load-sample", async (req, res) => {
               color: demo.color,
             },
           },
-          { upsert: true, new: true }
-        );
+          upsert: true,
+        },
+      }));
+      await Store.bulkWrite(storeOps, { ordered: false });
 
-        const csvBuf = await fetchSampleCsvBuffer({
-          seed: demo.seed,
-          demandScale: demo.demand_scale,
-          stockScale: demo.stock_scale,
-          profile: demo.profile,
+      const todayKey = new Date().toISOString().slice(0, 10);
+      const demoCacheKey = computeDatasetCacheKey(
+        `demo-network-${todayKey}`,
+        "DEMO_ALL",
+        3
+      );
+      const cachedDemo = await getCachedDataset(demoCacheKey);
+      if (cachedDemo?.slices?.length) {
+        await bulkPersistSlices(cachedDemo.slices);
+        const payload = await buildDashboardPayload("ALL");
+        if (cachedDemo.briefing) payload.briefing = cachedDemo.briefing;
+        return res.json({
+          message: `Loaded 3-Store Demo Network from cache (${payload.products.length} SKUs).`,
+          cacheHit: true,
+          mlReady: true,
+          briefingReady: true,
+          ...payload,
         });
-        await processIncomingCsvForStore(
-          demo.store_id,
-          csvBuf,
-          `${demo.store_id}_retail_60d.csv`,
-          3
-        );
       }
 
+      const mlSlices = await Promise.all(
+        DEMO_STORES.map(async (demo) => {
+          const csvBuf = await fetchSampleCsvBuffer({
+            seed: demo.seed,
+            demandScale: demo.demand_scale,
+            stockScale: demo.stock_scale,
+            profile: demo.profile,
+          });
+          return runMlForStoreSlice({
+            storeId: demo.store_id,
+            csvBuffer: csvBuf,
+            filename: `${demo.store_id}_retail_60d.csv`,
+            leadTimeDays: 3,
+          });
+        })
+      );
+
+      await bulkPersistSlices(mlSlices);
       const payload = await buildDashboardPayload("ALL");
+      await saveCachedDataset(demoCacheKey, {
+        scope: "DEMO_ALL",
+        lead_time_days: 3,
+        dataset_name: "3-Store Demo Network",
+        slices: mlSlices,
+        briefing: payload.briefing,
+      });
+
       return res.json({
         message: `Loaded 3-Store Demo Network (${payload.products.length} SKU forecasts across ${DEMO_STORES.length} stores).`,
+        cacheHit: false,
+        mlReady: true,
+        briefingReady: true,
         ...payload,
       });
     }
@@ -949,23 +1666,55 @@ router.post("/load-sample", async (req, res) => {
       profile: demoPreset.profile || "flagship",
     });
 
-    const { restoredAddedCount } = await processIncomingCsvForStore(
-      targetStoreId,
+    const singleCacheKey = computeDatasetCacheKey(
       csvBuffer,
-      `${targetStoreId}_retail_60d.csv`,
+      targetStoreId,
       3
     );
+    const cachedSingle = await getCachedDataset(singleCacheKey);
+    if (cachedSingle?.slices?.length) {
+      await bulkPersistSlices(cachedSingle.slices);
+      const payload = await buildDashboardPayload(targetStoreId);
+      if (cachedSingle.briefing) payload.briefing = cachedSingle.briefing;
+      const storeName =
+        stores.find((s) => s.store_id === targetStoreId)?.name || targetStoreId;
+      return res.json({
+        message: `Loaded cached sample dataset for ${storeName} (${payload.products.length} SKUs).`,
+        cacheHit: true,
+        mlReady: true,
+        briefingReady: true,
+        ...payload,
+      });
+    }
+
+    const slice = await runMlForStoreSlice({
+      storeId: targetStoreId,
+      csvBuffer,
+      filename: `${targetStoreId}_retail_60d.csv`,
+      leadTimeDays: 3,
+    });
+    await bulkPersistSlices([slice]);
     const payload = await buildDashboardPayload(targetStoreId);
+    await saveCachedDataset(singleCacheKey, {
+      scope: targetStoreId,
+      lead_time_days: 3,
+      dataset_name: `${targetStoreId}_retail_60d.csv`,
+      slices: [slice],
+      briefing: payload.briefing,
+    });
 
     const suffix =
-      restoredAddedCount > 0
-        ? ` (restored ${restoredAddedCount} previously added product(s))`
+      slice.restoredAddedCount > 0
+        ? ` (restored ${slice.restoredAddedCount} previously added product(s))`
         : "";
     const storeName =
       stores.find((s) => s.store_id === targetStoreId)?.name || targetStoreId;
 
     res.json({
       message: `Loaded sample dataset for ${storeName} (${payload.products.length} products forecasted).${suffix}`,
+      cacheHit: false,
+      mlReady: true,
+      briefingReady: true,
       ...payload,
     });
   } catch (error) {
@@ -1165,6 +1914,355 @@ router.post("/purchase-orders", async (req, res) => {
   } catch (error) {
     console.error("Purchase order error:", error);
     res.status(500).json({ error: "Failed to create purchase order." });
+  }
+});
+
+// PATCH /api/inventory/purchase-orders/:poIdentifier/receive — mark ORDERED PO as RECEIVED & update stock
+router.patch("/purchase-orders/:poIdentifier/receive", async (req, res) => {
+  try {
+    const stores = await ensureDefaultStoresAndMigrate();
+    const { poIdentifier } = req.params;
+    const returnStoreId = req.body?.return_store_id || req.query?.return_store_id;
+
+    const query = mongoose.isValidObjectId(poIdentifier)
+      ? { $or: [{ _id: poIdentifier }, { po_number: poIdentifier }] }
+      : { po_number: poIdentifier };
+
+    const po = await PurchaseOrder.findOne(query);
+    if (!po) {
+      return res.status(404).json({ error: "Purchase Order not found." });
+    }
+    if (po.status === "RECEIVED") {
+      return res
+        .status(400)
+        .json({ error: `Purchase Order ${po.po_number} is already RECEIVED.` });
+    }
+
+    po.status = "RECEIVED";
+    await po.save();
+
+    const product = await ProductForecast.findOne({
+      store_id: po.store_id,
+      product_id: po.product_id,
+    });
+    if (product) {
+      product.current_stock += po.order_qty;
+      recalculateProductMetrics(product);
+      await product.save();
+    }
+
+    const storeName =
+      stores.find((s) => s.store_id === po.store_id)?.name ||
+      po.store_name ||
+      po.store_id;
+    const payload = await buildDashboardPayload(returnStoreId || po.store_id);
+
+    res.json({
+      message: `Purchase Order ${po.po_number} marked RECEIVED for ${storeName} (+${po.order_qty} units).`,
+      purchaseOrder: po,
+      ...payload,
+    });
+  } catch (error) {
+    console.error("Receive purchase order error:", error);
+    res.status(500).json({ error: "Failed to receive purchase order." });
+  }
+});
+
+// GET /api/inventory/expenses — Sales & Purchase Orders ledger scoped strictly to the active uploaded CSV(s)
+router.get("/expenses", async (req, res) => {
+  try {
+    const stores = await ensureDefaultStoresAndMigrate();
+    const storeById = new Map(stores.map((s) => [s.store_id, s]));
+    const requestedStore = req.query.store_id;
+    const isAllScope = !requestedStore || requestedStore === "ALL";
+    const productFilter = isAllScope ? {} : { store_id: requestedStore };
+
+    const intelDocs = await StoreIntelligence.find(
+      isAllScope
+        ? { key: { $in: stores.map((s) => s.store_id) } }
+        : { key: requestedStore }
+    )
+      .select("store_id batch_id dataset_name")
+      .lean();
+
+    const activeBatchPairs = intelDocs
+      .filter((doc) => Boolean(doc.batch_id))
+      .map((doc) => ({
+        store_id: doc.store_id,
+        batch_id: doc.batch_id,
+      }));
+
+    const orderFilter =
+      activeBatchPairs.length === 0
+        ? null
+        : activeBatchPairs.length === 1
+        ? activeBatchPairs[0]
+        : { $or: activeBatchPairs };
+
+    const activeDatasetName = isAllScope
+      ? intelDocs.length > 0
+        ? `${intelDocs.length} Stores Network`
+        : null
+      : intelDocs[0]?.dataset_name || null;
+
+    const [salesTransactions, purchaseOrders, products] = await Promise.all([
+      orderFilter
+        ? PosTransaction.find(orderFilter).sort({ createdAt: -1 }).lean()
+        : Promise.resolve([]),
+      orderFilter
+        ? PurchaseOrder.find(orderFilter).sort({ createdAt: -1 }).lean()
+        : Promise.resolve([]),
+      ProductForecast.find(productFilter)
+        .select("store_id product_id product_name price historical_series")
+        .lean(),
+    ]);
+
+    let totalSalesRevenue = 0;
+    let totalSalesUnits = 0;
+    for (const tx of salesTransactions) {
+      totalSalesRevenue += Number(tx.total_amount || 0);
+      totalSalesUnits += Number(tx.quantity || 0);
+    }
+
+    let totalPoSpend = 0;
+    let receivedPoSpend = 0;
+    let orderedPoSpend = 0;
+    let totalPoUnits = 0;
+    let receivedPoCount = 0;
+    let orderedPoCount = 0;
+
+    const supplierMap = new Map();
+    for (const po of purchaseOrders) {
+      const cost = Number(po.estimated_cost || 0);
+      const qty = Number(po.order_qty || 0);
+      totalPoSpend += cost;
+      totalPoUnits += qty;
+      if (po.status === "RECEIVED") {
+        receivedPoSpend += cost;
+        receivedPoCount += 1;
+      } else {
+        orderedPoSpend += cost;
+        orderedPoCount += 1;
+      }
+
+      const supName = (po.supplier_name || "Primary Wholesale Supplier").trim();
+      if (!supplierMap.has(supName)) {
+        supplierMap.set(supName, {
+          supplier_name: supName,
+          po_spend: 0,
+          ordered_spend: 0,
+          received_spend: 0,
+          po_units: 0,
+          po_count: 0,
+        });
+      }
+      const sup = supplierMap.get(supName);
+      sup.po_spend += cost;
+      sup.po_units += qty;
+      sup.po_count += 1;
+      if (po.status === "RECEIVED") {
+        sup.received_spend += cost;
+      } else {
+        sup.ordered_spend += cost;
+      }
+    }
+
+    let historicalCsvRevenue = 0;
+    let historicalCsvUnits = 0;
+    for (const prod of products) {
+      const price = Number(prod.price || 0);
+      for (const pt of prod.historical_series || []) {
+        const units = Number(pt.units_sold || 0);
+        historicalCsvUnits += units;
+        historicalCsvRevenue += units * price;
+      }
+    }
+
+    const timelineMap = new Map();
+    const getDayKey = (val) => {
+      if (!val) return new Date().toISOString().slice(0, 10);
+      return new Date(val).toISOString().slice(0, 10);
+    };
+    const ensureDay = (dateKey) => {
+      if (!timelineMap.has(dateKey)) {
+        timelineMap.set(dateKey, {
+          date: dateKey,
+          sales_revenue: 0,
+          po_spend: 0,
+          sales_units: 0,
+          po_units: 0,
+          sales_count: 0,
+          po_count: 0,
+        });
+      }
+      return timelineMap.get(dateKey);
+    };
+
+    const storeMap = new Map();
+    for (const s of stores) {
+      if (!requestedStore || requestedStore === "ALL" || requestedStore === s.store_id) {
+        storeMap.set(s.store_id, {
+          store_id: s.store_id,
+          store_name: s.name,
+          sales_revenue: 0,
+          sales_units: 0,
+          sales_count: 0,
+          po_spend: 0,
+          po_units: 0,
+          po_count: 0,
+        });
+      }
+    }
+    const ensureStore = (sid, sname) => {
+      const key = sid || "store-downtown";
+      if (!storeMap.has(key)) {
+        storeMap.set(key, {
+          store_id: key,
+          store_name: sname || storeById.get(key)?.name || key,
+          sales_revenue: 0,
+          sales_units: 0,
+          sales_count: 0,
+          po_spend: 0,
+          po_units: 0,
+          po_count: 0,
+        });
+      }
+      return storeMap.get(key);
+    };
+
+    const productMap = new Map();
+    const ensureProd = (pid, pname, sid, sname) => {
+      const key = `${sid || "default"}::${pid}`;
+      if (!productMap.has(key)) {
+        productMap.set(key, {
+          key,
+          product_id: pid,
+          product_name: pname,
+          store_id: sid,
+          store_name: sname || storeById.get(sid)?.name || sid,
+          sales_revenue: 0,
+          sales_units: 0,
+          po_spend: 0,
+          po_units: 0,
+        });
+      }
+      return productMap.get(key);
+    };
+
+    for (const tx of salesTransactions) {
+      const amt = Number(tx.total_amount || 0);
+      const qty = Number(tx.quantity || 0);
+      const d = ensureDay(getDayKey(tx.createdAt));
+      d.sales_revenue += amt;
+      d.sales_units += qty;
+      d.sales_count += 1;
+
+      const st = ensureStore(tx.store_id, tx.store_name);
+      st.sales_revenue += amt;
+      st.sales_units += qty;
+      st.sales_count += 1;
+
+      const pr = ensureProd(tx.product_id, tx.product_name, tx.store_id, tx.store_name);
+      pr.sales_revenue += amt;
+      pr.sales_units += qty;
+    }
+
+    for (const po of purchaseOrders) {
+      const cost = Number(po.estimated_cost || 0);
+      const qty = Number(po.order_qty || 0);
+      const d = ensureDay(getDayKey(po.createdAt));
+      d.po_spend += cost;
+      d.po_units += qty;
+      d.po_count += 1;
+
+      const st = ensureStore(po.store_id, po.store_name);
+      st.po_spend += cost;
+      st.po_units += qty;
+      st.po_count += 1;
+
+      const pr = ensureProd(po.product_id, po.product_name, po.store_id, po.store_name);
+      pr.po_spend += cost;
+      pr.po_units += qty;
+    }
+
+    const timeline = Array.from(timelineMap.values())
+      .sort((a, b) => a.date.localeCompare(b.date))
+      .map((d) => ({
+        ...d,
+        sales_revenue: Number(d.sales_revenue.toFixed(2)),
+        po_spend: Number(d.po_spend.toFixed(2)),
+        net_cash_flow: Number((d.sales_revenue - d.po_spend).toFixed(2)),
+      }));
+
+    const byStore = Array.from(storeMap.values()).map((st) => ({
+      ...st,
+      sales_revenue: Number(st.sales_revenue.toFixed(2)),
+      po_spend: Number(st.po_spend.toFixed(2)),
+      net_cash_flow: Number((st.sales_revenue - st.po_spend).toFixed(2)),
+    }));
+
+    const bySupplier = Array.from(supplierMap.values())
+      .map((sup) => ({
+        ...sup,
+        po_spend: Number(sup.po_spend.toFixed(2)),
+        ordered_spend: Number(sup.ordered_spend.toFixed(2)),
+        received_spend: Number(sup.received_spend.toFixed(2)),
+      }))
+      .sort((a, b) => b.po_spend - a.po_spend);
+
+    const byProduct = Array.from(productMap.values())
+      .map((pr) => ({
+        ...pr,
+        sales_revenue: Number(pr.sales_revenue.toFixed(2)),
+        po_spend: Number(pr.po_spend.toFixed(2)),
+        net_contribution: Number((pr.sales_revenue - pr.po_spend).toFixed(2)),
+      }))
+      .sort(
+        (a, b) =>
+          b.sales_revenue + b.po_spend - (a.sales_revenue + a.po_spend)
+      );
+
+    const roundedSales = Number(totalSalesRevenue.toFixed(2));
+    const roundedPo = Number(totalPoSpend.toFixed(2));
+
+    res.json({
+      activeStoreId: requestedStore || "ALL",
+      activeDatasetName,
+      activeBatchIds: activeBatchPairs.map((p) => p.batch_id),
+      summary: {
+        total_sales_revenue: roundedSales,
+        total_sales_units: totalSalesUnits,
+        sales_count: salesTransactions.length,
+        avg_sale_value:
+          salesTransactions.length > 0
+            ? Number((roundedSales / salesTransactions.length).toFixed(2))
+            : 0,
+        total_po_spend: roundedPo,
+        received_po_spend: Number(receivedPoSpend.toFixed(2)),
+        ordered_po_spend: Number(orderedPoSpend.toFixed(2)),
+        total_po_units: totalPoUnits,
+        po_count: purchaseOrders.length,
+        received_po_count: receivedPoCount,
+        ordered_po_count: orderedPoCount,
+        net_cash_flow: Number((roundedSales - roundedPo).toFixed(2)),
+        po_to_sales_ratio_pct:
+          roundedSales > 0
+            ? Number(((roundedPo / roundedSales) * 100).toFixed(1))
+            : 0,
+        historical_csv_revenue: Number(historicalCsvRevenue.toFixed(2)),
+        historical_csv_units: historicalCsvUnits,
+        historical_csv_cogs: Number((historicalCsvRevenue * 0.65).toFixed(2)),
+      },
+      timeline,
+      byStore,
+      bySupplier,
+      byProduct,
+      salesTransactions,
+      purchaseOrders,
+    });
+  } catch (error) {
+    console.error("Expenses fetch error:", error);
+    res.status(500).json({ error: "Failed to load expenses and orders." });
   }
 });
 

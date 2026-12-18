@@ -16,21 +16,35 @@ for _env_key in (
 ):
     os.environ.setdefault(_env_key, "1")
 
+from collections import OrderedDict
 from datetime import timedelta
 import gc
+import hashlib
 import io
 import re
 import resource
+import uuid
 import warnings
 from typing import Any
 
-from fastapi import FastAPI, File, HTTPException, Query, UploadFile
+from fastapi import BackgroundTasks, FastAPI, File, HTTPException, Query, UploadFile
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import PlainTextResponse
 import numpy as np
 import pandas as pd
 
+from ai_engine import (
+    apply_abc_xyz_and_kmeans,
+    detect_demand_anomalies,
+    generate_rescue_bundles,
+    optimize_dynamic_markdown,
+    run_model_tournament,
+)
 from generate_sample_data import generate_dataset
+
+_PREDICT_CACHE: OrderedDict[str, dict[str, Any]] = OrderedDict()
+_MAX_CACHE_ITEMS = 32
+_ML_JOBS: dict[str, dict[str, Any]] = {}
 
 app = FastAPI(
     title="Retail Inventory Intelligence ML Service",
@@ -370,17 +384,25 @@ def get_sample_csv(
     return df.to_csv(index=False)
 
 
-@app.post("/predict-csv")
-async def predict_csv(
-    file: UploadFile = File(...),
-    lead_time_days: int = Query(default=3, ge=1, le=30),
-    safety_stock_pct: float = Query(default=0.20, ge=0.0, le=1.0),
+def _run_predict_pipeline(
+    raw_bytes: bytes,
+    filename: str,
+    lead_time_days: int = 3,
+    safety_stock_pct: float = 0.20,
 ) -> dict[str, Any]:
-    if not file.filename or not file.filename.lower().endswith(".csv"):
-        raise HTTPException(status_code=400, detail="Please upload a valid .csv file.")
+    cache_key = hashlib.sha256(
+        raw_bytes + f"|{lead_time_days}|{safety_stock_pct:.4f}".encode("utf-8")
+    ).hexdigest()
+    cached = _PREDICT_CACHE.get(cache_key)
+    if cached is not None:
+        _PREDICT_CACHE.move_to_end(cache_key)
+        print(f"[ML] cache_hit key={cache_key[:10]}", flush=True)
+        return cached
 
-    raw_bytes = await file.read()
-    print(f"[ML] predict_csv start file={file.filename} bytes={len(raw_bytes)} mem={_get_memory_mb()}MB", flush=True)
+    print(
+        f"[ML] predict_csv start file={filename} bytes={len(raw_bytes)} mem={_get_memory_mb()}MB",
+        flush=True,
+    )
     if not raw_bytes:
         raise HTTPException(status_code=400, detail="Uploaded CSV file is empty.")
 
@@ -391,7 +413,10 @@ async def predict_csv(
             status_code=400, detail=f"Failed to parse CSV file: {exc}"
         ) from exc
 
-    print(f"[ML] csv parsed rows={len(raw_df)} cols={len(raw_df.columns)} mem={_get_memory_mb()}MB", flush=True)
+    print(
+        f"[ML] csv parsed rows={len(raw_df)} cols={len(raw_df.columns)} mem={_get_memory_mb()}MB",
+        flush=True,
+    )
 
     if raw_df.empty or len(raw_df.columns) == 0:
         raise HTTPException(
@@ -443,7 +468,6 @@ async def predict_csv(
         schema_warnings.append("No product_name column found; used product_id as display name.")
 
     if "product_id" not in work_df:
-        # Generate deterministic SKU codes from unique product_name values
         non_empty_names = [n for n in work_df["product_name"].unique() if n]
         name_to_sku = {
             name: f"SKU-{idx + 1:03d}" for idx, name in enumerate(non_empty_names)
@@ -451,7 +475,6 @@ async def predict_csv(
         work_df["product_id"] = work_df["product_name"].map(name_to_sku).fillna("")
         schema_warnings.append("Auto-generated product_id SKUs from product_name.")
     else:
-        # Fill blank product_name from product_id if needed
         blank_name = work_df["product_name"] == ""
         work_df.loc[blank_name, "product_name"] = work_df.loc[blank_name, "product_id"]
 
@@ -504,7 +527,6 @@ async def predict_csv(
             "No current_stock column found; estimated ~10 days baseline stock per SKU."
         )
 
-    # Clean invalid rows
     df = work_df.dropna(subset=["date"]).copy()
     df = df[(df["product_id"] != "") & (df["product_id"].str.lower() != "nan")]
 
@@ -514,26 +536,30 @@ async def predict_csv(
             detail="No valid sales records remained after parsing dates and product identifiers.",
         )
 
-    from ai_engine import (
-        apply_abc_xyz_and_kmeans,
-        detect_demand_anomalies,
-        generate_rescue_bundles,
-        optimize_dynamic_markdown,
-        run_model_tournament,
-    )
-
-    global_max_date = df["date"].max().normalize()
-    unique_skus = df["product_id"].nunique()
+    df["date_norm"] = df["date"].dt.normalize()
+    global_max_date = df["date_norm"].max()
+    unique_skus = int(df["product_id"].nunique())
     print(f"[ML] cleaned rows={len(df)} skus={unique_skus} mem={_get_memory_mb()}MB", flush=True)
-    fast_mode = unique_skus > 60
+    fast_mode = unique_skus > 30
     if fast_mode:
         schema_warnings.append(
             f"Large catalog ({unique_skus} SKUs): enabled fast forecasting mode for low-latency response."
         )
+
+    # Vectorized pre-aggregation across all SKUs
+    daily_all = (
+        df.groupby(["product_id", "date_norm"], sort=False)["units_sold"]
+        .sum()
+    )
+    df_sorted = df.sort_values("date")
+    forecast_dates = [
+        (global_max_date + timedelta(days=idx + 1)).strftime("%Y-%m-%d")
+        for idx in range(14)
+    ]
+
     products_output: list[dict[str, Any]] = []
 
-    for product_id, group in df.groupby("product_id"):
-        group_sorted = group.sort_values("date")
+    for product_id, group_sorted in df_sorted.groupby("product_id", sort=False):
         non_empty_names = group_sorted["product_name"][group_sorted["product_name"] != ""]
         product_name = (
             str(non_empty_names.iloc[-1])
@@ -549,8 +575,7 @@ async def predict_csv(
             2,
         )
 
-        # Aggregate daily sales and fill missing dates up to dataset max date
-        daily = group_sorted.groupby(group_sorted["date"].dt.normalize())["units_sold"].sum()
+        daily = daily_all.loc[product_id]
         start_date = daily.index.min()
         full_idx = pd.date_range(start=start_date, end=global_max_date, freq="D")
         daily_resampled = daily.reindex(full_idx, fill_value=0.0)
@@ -609,9 +634,10 @@ async def predict_csv(
         )
         overstock_info.update(dynamic_md)
 
+        date_strs = full_idx.strftime("%Y-%m-%d")
+        vals_arr = daily_resampled.to_numpy(dtype=float)
         historical_series = []
-        for dt, val in daily_resampled.items():
-            dt_str = dt.strftime("%Y-%m-%d")
+        for dt_str, val in zip(date_strs, vals_arr):
             anom = anomaly_by_date.get(dt_str)
             historical_series.append(
                 {
@@ -625,7 +651,7 @@ async def predict_csv(
 
         forecast_series = [
             {
-                "date": (global_max_date + timedelta(days=idx + 1)).strftime("%Y-%m-%d"),
+                "date": forecast_dates[idx],
                 "predicted_units": preds[idx],
                 "lower_bound": lower_bounds[idx],
                 "upper_bound": upper_bounds[idx],
@@ -666,12 +692,10 @@ async def predict_csv(
             }
         )
 
-    # Enrich all SKUs with ABC-XYZ tiers, K-Means AI clusters & AI-tuned safety stock
     print(f"[ML] clustering start mem={_get_memory_mb()}MB", flush=True)
     apply_abc_xyz_and_kmeans(products_output)
     bundles = generate_rescue_bundles(products_output)
 
-    # Sort by urgency (lowest days_until_stockout first)
     products_output.sort(key=lambda x: (x["days_until_stockout"], -x["predicted_14d_demand"]))
 
     avg_accuracy = (
@@ -696,12 +720,11 @@ async def predict_csv(
         "last_historical_date": global_max_date.strftime("%Y-%m-%d"),
     }
 
-    # Free intermediate DataFrames before serializing JSON
-    del raw_df, work_df, df
+    del raw_df, work_df, df, df_sorted, daily_all
     gc.collect()
     print(f"[ML] predict_csv done skus={len(products_output)} mem={_get_memory_mb()}MB", flush=True)
 
-    return {
+    result = {
         "summary": summary,
         "products": products_output,
         "bundles": bundles,
@@ -710,3 +733,70 @@ async def predict_csv(
             "warnings": schema_warnings,
         },
     }
+    _PREDICT_CACHE[cache_key] = result
+    if len(_PREDICT_CACHE) > _MAX_CACHE_ITEMS:
+        _PREDICT_CACHE.popitem(last=False)
+    return result
+
+
+@app.post("/predict-csv")
+async def predict_csv(
+    file: UploadFile = File(...),
+    lead_time_days: int = Query(default=3, ge=1, le=30),
+    safety_stock_pct: float = Query(default=0.20, ge=0.0, le=1.0),
+) -> dict[str, Any]:
+    if not file.filename or not file.filename.lower().endswith(".csv"):
+        raise HTTPException(status_code=400, detail="Please upload a valid .csv file.")
+
+    raw_bytes = await file.read()
+    return _run_predict_pipeline(raw_bytes, file.filename, lead_time_days, safety_stock_pct)
+
+
+def _execute_bg_job(
+    job_id: str,
+    raw_bytes: bytes,
+    filename: str,
+    lead_time_days: int,
+    safety_stock_pct: float,
+) -> None:
+    _ML_JOBS[job_id]["status"] = "running"
+    try:
+        result = _run_predict_pipeline(raw_bytes, filename, lead_time_days, safety_stock_pct)
+        _ML_JOBS[job_id] = {"status": "completed", "result": result, "error": None}
+    except Exception as exc:
+        detail = getattr(exc, "detail", str(exc))
+        _ML_JOBS[job_id] = {"status": "failed", "result": None, "error": detail}
+
+
+@app.post("/predict-csv-async")
+async def predict_csv_async(
+    background_tasks: BackgroundTasks,
+    file: UploadFile = File(...),
+    lead_time_days: int = Query(default=3, ge=1, le=30),
+    safety_stock_pct: float = Query(default=0.20, ge=0.0, le=1.0),
+) -> dict[str, Any]:
+    if not file.filename or not file.filename.lower().endswith(".csv"):
+        raise HTTPException(status_code=400, detail="Please upload a valid .csv file.")
+
+    raw_bytes = await file.read()
+    if not raw_bytes:
+        raise HTTPException(status_code=400, detail="Uploaded CSV file is empty.")
+
+    job_id = uuid.uuid4().hex[:12]
+    _ML_JOBS[job_id] = {"status": "queued", "result": None, "error": None}
+    if len(_ML_JOBS) > 64:
+        oldest_key = next(iter(_ML_JOBS))
+        _ML_JOBS.pop(oldest_key, None)
+
+    background_tasks.add_task(
+        _execute_bg_job, job_id, raw_bytes, file.filename, lead_time_days, safety_stock_pct
+    )
+    return {"job_id": job_id, "status": "queued"}
+
+
+@app.get("/jobs/{job_id}")
+def get_ml_job(job_id: str) -> dict[str, Any]:
+    job = _ML_JOBS.get(job_id)
+    if not job:
+        raise HTTPException(status_code=404, detail="Job not found.")
+    return {"job_id": job_id, **job}

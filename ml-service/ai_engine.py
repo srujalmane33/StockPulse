@@ -10,6 +10,10 @@ import warnings
 
 import numpy as np
 import pandas as pd
+from sklearn.cluster import KMeans
+from sklearn.ensemble import IsolationForest, RandomForestRegressor
+from sklearn.preprocessing import StandardScaler
+from statsmodels.tsa.holtwinters import ExponentialSmoothing
 
 
 def _compute_smape(actual: np.ndarray, predicted: np.ndarray) -> float:
@@ -21,24 +25,34 @@ def _compute_smape(actual: np.ndarray, predicted: np.ndarray) -> float:
     return float(smape)
 
 
-def _fit_holt_winters(values: np.ndarray, horizon: int) -> tuple[np.ndarray | None, float]:
+def _fit_holt_winters(
+    values: np.ndarray, horizon: int, fast: bool = False
+) -> tuple[np.ndarray | None, float]:
     n = len(values)
     if n < 14 or float(np.std(values)) <= 1e-6:
         return None, float(np.std(values)) if n > 1 else 1.0
     with warnings.catch_warnings():
         warnings.simplefilter("ignore")
         try:
-            from statsmodels.tsa.holtwinters import ExponentialSmoothing
-
             model = ExponentialSmoothing(
                 values,
                 trend="add",
                 damped_trend=True,
                 seasonal="add",
                 seasonal_periods=7,
-                initialization_method="estimated",
+                initialization_method="heuristic" if fast else "estimated",
             )
-            fit = model.fit(optimized=True)
+            fit = (
+                model.fit(
+                    smoothing_level=0.35,
+                    smoothing_trend=0.08,
+                    smoothing_seasonal=0.2,
+                    damping_trend=0.9,
+                    optimized=False,
+                )
+                if fast
+                else model.fit(optimized=True, use_brute=False)
+            )
             preds = fit.forecast(horizon)
             if np.all(np.isfinite(preds)):
                 res_std = float(np.std(values - fit.fittedvalues))
@@ -48,23 +62,32 @@ def _fit_holt_winters(values: np.ndarray, horizon: int) -> tuple[np.ndarray | No
     return None, 1.0
 
 
-def _fit_exp_smoothing(values: np.ndarray, horizon: int) -> tuple[np.ndarray | None, float]:
+def _fit_exp_smoothing(
+    values: np.ndarray, horizon: int, fast: bool = False
+) -> tuple[np.ndarray | None, float]:
     n = len(values)
     if n < 7 or float(np.std(values)) <= 1e-6:
         return None, float(np.std(values)) if n > 1 else 1.0
     with warnings.catch_warnings():
         warnings.simplefilter("ignore")
         try:
-            from statsmodels.tsa.holtwinters import ExponentialSmoothing
-
             model = ExponentialSmoothing(
                 values,
                 trend="add",
                 damped_trend=True,
                 seasonal=None,
-                initialization_method="estimated",
+                initialization_method="heuristic" if fast else "estimated",
             )
-            fit = model.fit(optimized=True)
+            fit = (
+                model.fit(
+                    smoothing_level=0.35,
+                    smoothing_trend=0.08,
+                    damping_trend=0.9,
+                    optimized=False,
+                )
+                if fast
+                else model.fit(optimized=True, use_brute=False)
+            )
             preds = fit.forecast(horizon)
             if np.all(np.isfinite(preds)):
                 res_std = float(np.std(values - fit.fittedvalues))
@@ -81,28 +104,18 @@ def _fit_random_forest(
     if n < 14 or float(np.std(values)) <= 1e-6:
         return None, 1.0
     try:
-        from sklearn.ensemble import RandomForestRegressor
+        # Vectorized feature matrix construction (avoid slow per-row Python loop)
+        idx_arr = np.arange(7, n, dtype=float)
+        dow_arr = dates[7:].dayofweek.to_numpy(dtype=float)
+        wknd_arr = (dow_arr >= 4).astype(float)
+        lag1_arr = values[6 : n - 1]
+        lag7_arr = values[0 : n - 7]
+        roll7_arr = np.lib.stride_tricks.sliding_window_view(values[:-1], 7).mean(axis=1)
 
-        rows = []
-        for idx in range(7, n):
-            dt = dates[idx]
-            lag1 = values[idx - 1]
-            lag7 = values[idx - 7]
-            roll7 = float(np.mean(values[idx - 7 : idx]))
-            rows.append(
-                [
-                    idx,
-                    dt.dayofweek,
-                    1 if dt.dayofweek >= 4 else 0,
-                    lag1,
-                    lag7,
-                    roll7,
-                ]
-            )
-        X = np.array(rows, dtype=float)
+        X = np.column_stack([idx_arr, dow_arr, wknd_arr, lag1_arr, lag7_arr, roll7_arr])
         y = values[7:]
         rf = RandomForestRegressor(
-            n_estimators=25, max_depth=6, min_samples_leaf=2, n_jobs=1, random_state=42
+            n_estimators=12, max_depth=5, min_samples_leaf=2, n_jobs=1, random_state=42
         )
         rf.fit(X, y)
         in_sample = rf.predict(X)
@@ -110,16 +123,16 @@ def _fit_random_forest(
 
         # Recursive multi-step forecast
         history = list(values.astype(float))
-        last_date = dates[-1]
+        last_dow = int(dates[-1].dayofweek)
         preds = []
         for step in range(1, horizon + 1):
             cur_idx = n + step - 1
-            cur_dt = last_date + pd.Timedelta(days=step)
+            cur_dow = (last_dow + step) % 7
             lag1 = history[-1]
             lag7 = history[-7] if len(history) >= 7 else history[-1]
             roll7 = float(np.mean(history[-7:]))
             feat = np.array(
-                [[cur_idx, cur_dt.dayofweek, 1 if cur_dt.dayofweek >= 4 else 0, lag1, lag7, roll7]],
+                [[cur_idx, cur_dow, 1.0 if cur_dow >= 4 else 0.0, lag1, lag7, roll7]],
                 dtype=float,
             )
             pred = max(0.0, float(rf.predict(feat)[0]))
@@ -157,9 +170,9 @@ def run_model_tournament(
         actual = values[-holdout:]
 
         candidates: list[tuple[str, np.ndarray | None]] = [
-            ("holt_winters_seasonal", _fit_holt_winters(train_vals, holdout)[0]),
+            ("holt_winters_seasonal", _fit_holt_winters(train_vals, holdout, fast=fast_mode)[0]),
             ("random_forest_ml", _fit_random_forest(train_vals, train_dates, holdout)[0]),
-            ("exponential_smoothing_trend", _fit_exp_smoothing(train_vals, holdout)[0]),
+            ("exponential_smoothing_trend", _fit_exp_smoothing(train_vals, holdout, fast=fast_mode)[0]),
             ("moving_average", _fit_moving_average(train_vals, holdout)[0]),
         ]
 
@@ -203,15 +216,15 @@ def run_model_tournament(
     residual_std = float(np.std(values)) if n > 1 else 1.0
 
     if winner_name == "holt_winters_seasonal":
-        full_preds, residual_std = _fit_holt_winters(values, horizon)
+        full_preds, residual_std = _fit_holt_winters(values, horizon, fast=fast_mode)
     elif winner_name == "random_forest_ml":
         full_preds, residual_std = _fit_random_forest(values, dates, horizon)
     elif winner_name == "exponential_smoothing_trend":
-        full_preds, residual_std = _fit_exp_smoothing(values, horizon)
+        full_preds, residual_std = _fit_exp_smoothing(values, horizon, fast=fast_mode)
 
     if full_preds is None:
         if winner_name != "moving_average" and n >= 7:
-            full_preds, residual_std = _fit_exp_smoothing(values, horizon)
+            full_preds, residual_std = _fit_exp_smoothing(values, horizon, fast=fast_mode)
             if full_preds is not None:
                 winner_name = "exponential_smoothing_trend"
         if full_preds is None:
@@ -272,11 +285,14 @@ def detect_demand_anomalies(daily_series: pd.Series) -> list[dict[str, Any]]:
 
     residuals = values - rolling_mean
     z_scores = residuals / rolling_std
+
+    # Fast short-circuit: only fit IsolationForest when z-score threshold can actually trigger
+    if not np.any((np.abs(z_scores) >= 1.85) & (np.abs(residuals) >= 2.0)):
+        return []
+
     features = np.column_stack([values, residuals, z_scores])
 
-    from sklearn.ensemble import IsolationForest
-
-    iso = IsolationForest(contamination=0.05, n_jobs=1, random_state=42)
+    iso = IsolationForest(n_estimators=30, contamination=0.05, n_jobs=1, random_state=42)
     labels = iso.fit_predict(features)
 
     anomalies: list[dict[str, Any]] = []
@@ -438,8 +454,6 @@ def apply_abc_xyz_and_kmeans(products: list[dict[str, Any]]) -> None:
         ]
         for p in products
     ]
-    from sklearn.cluster import KMeans
-    from sklearn.preprocessing import StandardScaler
 
     X = StandardScaler().fit_transform(np.array(feat_rows, dtype=float))
     n_clusters = min(4, len(products))

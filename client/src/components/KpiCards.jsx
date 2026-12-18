@@ -1,91 +1,90 @@
 import {
-  AlertTriangle,
-  Archive,
-  DollarSign,
-  TrendingUp,
-} from "lucide-react";
-import { formatCurrency, formatNumber } from "../utils/formatters";
+  AnimatedCountUp,
+  BlurFadeUpBlock,
+  LowStockPulseDot,
+} from "./MotionPrimitives";
 
 export default function KpiCards({ summary }) {
-  const cards = [
+  const criticalCount = Number(summary?.critical_count || 0);
+
+  const metrics = [
     {
       label: "Total Inventory Value",
-      value: formatCurrency(summary?.total_inventory_value || 0),
+      value: summary?.total_inventory_value || 0,
+      format: "currency",
+      decimals: 2,
       subtext: `${summary?.total_products || 0} active SKUs${
         (summary?.store_count || 0) > 1
           ? ` across ${summary.populated_store_count || summary.store_count} stores`
           : ""
-      } · ${summary?.total_anomalies || 0} AI anomalies`,
-      icon: DollarSign,
-      iconBg: "bg-indigo-50 text-indigo-600",
-      borderAccent: "border-slate-200",
+      } · ${summary?.total_anomalies || 0} anomalies`,
+      valueClass: "text-[#0F172A] dark:text-white",
     },
     {
       label: "Critical Stockout Alerts",
-      value: formatNumber(summary?.critical_count || 0),
-      subtext: `${summary?.warning_count || 0} warning (6-10d) · <= 5 days cover`,
-      icon: AlertTriangle,
-      iconBg:
-        (summary?.critical_count || 0) > 0
-          ? "bg-rose-50 text-rose-600"
-          : "bg-emerald-50 text-emerald-600",
-      borderAccent:
-        (summary?.critical_count || 0) > 0
-          ? "border-rose-200"
-          : "border-slate-200",
-      valueColor:
-        (summary?.critical_count || 0) > 0 ? "text-rose-600" : "text-slate-900",
+      value: criticalCount,
+      format: "number",
+      decimals: 0,
+      isCritical: criticalCount > 0,
+      subtext: `${summary?.warning_count || 0} low stock (6–10d) · <= 5d cover`,
+      valueClass:
+        criticalCount > 0
+          ? "text-[#E11D48] dark:text-rose-400"
+          : "text-[#0F172A] dark:text-white",
     },
     {
       label: "Overstock / Rescue Bundles",
-      value: formatNumber(summary?.overstock_count || 0),
-      subtext: `${summary?.bundle_count || 0} AI cross-sell rescue bundles ready`,
-      icon: Archive,
-      iconBg: "bg-violet-50 text-violet-600",
-      borderAccent: "border-slate-200",
+      value: summary?.overstock_count || 0,
+      format: "number",
+      decimals: 0,
+      subtext: `${summary?.bundle_count || 0} cross-sell rescue bundles ready`,
+      valueClass: "text-[#0F172A] dark:text-white",
     },
     {
       label: "Predicted 14-Day Demand",
-      value: `${formatNumber(summary?.total_predicted_14d_demand || 0, 0)} units`,
-      subtext: `${summary?.avg_forecast_accuracy_pct || 85}% avg ML tournament accuracy`,
-      icon: TrendingUp,
-      iconBg: "bg-emerald-50 text-emerald-600",
-      borderAccent: "border-slate-200",
+      value: summary?.total_predicted_14d_demand || 0,
+      format: "number",
+      decimals: 0,
+      suffix: " units",
+      subtext: `${summary?.avg_forecast_accuracy_pct || 85}% avg ML backtest accuracy`,
+      valueClass: "text-[#0D9488] dark:text-teal-400",
     },
   ];
 
   return (
-    <div className="mb-6 grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4">
-      {cards.map((card) => {
-        const Icon = card.icon;
-        return (
+    <BlurFadeUpBlock className="mb-8 border-y border-[#E2E8F0] bg-white/60 py-5 dark:border-[#1E293B] dark:bg-[#0F172A]/60">
+      <div className="grid grid-cols-1 gap-6 sm:grid-cols-2 lg:grid-cols-4 lg:gap-0 lg:divide-x lg:divide-[#E2E8F0] dark:lg:divide-[#1E293B]">
+        {metrics.map((m, idx) => (
           <div
-            key={card.label}
-            className={`rounded-2xl border ${card.borderAccent} bg-white p-5 shadow-sm transition hover:-translate-y-0.5 hover:shadow-md`}
+            key={m.label}
+            className={`${idx === 0 ? "lg:pr-6" : "lg:px-6"} ${
+              idx === metrics.length - 1 ? "lg:pl-6 lg:pr-0" : ""
+            }`}
           >
-            <div className="flex items-start justify-between">
-              <div>
-                <p className="text-xs font-medium uppercase tracking-wider text-slate-500">
-                  {card.label}
-                </p>
-                <p
-                  className={`mt-2 text-2xl font-bold tracking-tight ${
-                    card.valueColor || "text-slate-900"
-                  }`}
-                >
-                  {card.value}
-                </p>
-              </div>
-              <div
-                className={`flex h-10 w-10 items-center justify-center rounded-xl ${card.iconBg}`}
-              >
-                <Icon className="h-5 w-5" />
-              </div>
+            <div className="flex items-center gap-2">
+              <p className="text-[11px] font-semibold uppercase tracking-[0.14em] text-[#64748B] dark:text-slate-400">
+                {m.label}
+              </p>
+              {m.isCritical && <LowStockPulseDot />}
             </div>
-            <p className="mt-2.5 text-xs text-slate-500">{card.subtext}</p>
+
+            <p
+              className={`mt-2 text-3xl font-bold tracking-tight tabular-nums ${m.valueClass}`}
+            >
+              <AnimatedCountUp
+                value={m.value}
+                format={m.format}
+                decimals={m.decimals}
+                suffix={m.suffix || ""}
+              />
+            </p>
+
+            <p className="mt-1.5 text-xs tabular-nums text-[#64748B] dark:text-slate-400">
+              {m.subtext}
+            </p>
           </div>
-        );
-      })}
-    </div>
+        ))}
+      </div>
+    </BlurFadeUpBlock>
   );
 }

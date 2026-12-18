@@ -19,13 +19,23 @@ export function formatNumber(value, decimals = 0) {
 export function getStatusBadgeClasses(status) {
   switch (status) {
     case "CRITICAL":
-      return "bg-rose-50 text-rose-700 ring-1 ring-inset ring-rose-600/20";
+      return "bg-rose-50/90 text-[#E11D48] ring-1 ring-inset ring-rose-200 dark:bg-rose-500/15 dark:text-rose-400 dark:ring-rose-500/30";
     case "WARNING":
-      return "bg-amber-50 text-amber-700 ring-1 ring-inset ring-amber-600/20";
+      return "bg-slate-100 text-[#475569] ring-1 ring-inset ring-slate-300 dark:bg-slate-800 dark:text-slate-300 dark:ring-slate-700";
+    case "OVERSTOCK":
+      return "bg-slate-100 text-[#1E293B] ring-1 ring-inset ring-slate-300 dark:bg-slate-800 dark:text-slate-200 dark:ring-slate-700";
     case "HEALTHY":
     default:
-      return "bg-emerald-50 text-emerald-700 ring-1 ring-inset ring-emerald-600/20";
+      return "bg-teal-50/90 text-[#0D9488] ring-1 ring-inset ring-teal-200 dark:bg-teal-500/15 dark:text-teal-300 dark:ring-teal-500/30";
   }
+}
+
+export function getStatusDisplayLabel(product) {
+  if (!product) return "Available";
+  if (product.status === "CRITICAL") return "Critical";
+  if (product.is_overstock) return "Overstock";
+  if (product.status === "WARNING") return "Low Stock";
+  return "Available";
 }
 
 export function formatModelName(modelUsed) {
@@ -37,6 +47,7 @@ export function formatModelName(modelUsed) {
     case "exponential_smoothing_trend":
       return "Exp. Smoothing (Trend)";
     case "moving_average":
+    case "baseline_moving_average":
       return "Moving Average";
     default:
       return modelUsed || "Time-Series ML";
@@ -44,15 +55,16 @@ export function formatModelName(modelUsed) {
 }
 
 export function getClusterBadgeClasses(cluster) {
-  if (!cluster) return "bg-slate-100 text-slate-700";
+  if (!cluster)
+    return "bg-slate-100 text-[#475569] ring-1 ring-inset ring-slate-200 dark:bg-slate-800 dark:text-slate-300 dark:ring-slate-700";
   if (cluster.includes("Stars")) {
-    return "bg-indigo-50 text-indigo-700 ring-1 ring-inset ring-indigo-600/20";
+    return "bg-teal-50 text-[#0D9488] ring-1 ring-inset ring-teal-200 dark:bg-teal-500/15 dark:text-teal-300 dark:ring-teal-500/30";
   }
   if (cluster.includes("Volatile")) {
-    return "bg-amber-50 text-amber-700 ring-1 ring-inset ring-amber-600/20";
+    return "bg-slate-100 text-[#1E293B] ring-1 ring-inset ring-slate-300 dark:bg-slate-800 dark:text-slate-200 dark:ring-slate-700";
   }
   if (cluster.includes("Slow") || cluster.includes("Excess")) {
-    return "bg-violet-50 text-violet-700 ring-1 ring-inset ring-violet-600/20";
+    return "bg-slate-100 text-[#475569] ring-1 ring-inset ring-slate-300 dark:bg-slate-800 dark:text-slate-300 dark:ring-slate-700";
   }
-  return "bg-sky-50 text-sky-700 ring-1 ring-inset ring-sky-600/20";
+  return "bg-slate-50 text-[#475569] ring-1 ring-inset ring-slate-200 dark:bg-slate-800/80 dark:text-slate-300 dark:ring-slate-700";
 }

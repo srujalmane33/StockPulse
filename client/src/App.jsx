@@ -1,14 +1,20 @@
-import { useCallback, useEffect, useState } from "react";
-import { AlertCircle, Bot, CheckCircle2, X } from "lucide-react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { AnimatePresence, MotionConfig, motion } from "framer-motion";
+import { AlertCircle, Bot, X } from "lucide-react";
+import { ThemeProvider } from "./context/ThemeContext";
 import {
   API_BASE_URL,
+  activateCachedDataset,
   addProductToCsv,
   applyMarkdown,
   createPurchaseOrder,
   createStore,
   deleteStore,
+  fetchAiBriefing,
+  fetchForecastJob,
   fetchInventory,
   loadSampleDataset,
+  receivePurchaseOrder,
   submitPosCheckout,
   uploadSalesCsv,
 } from "./api/inventoryApi";
@@ -24,11 +30,26 @@ import PurchaseOrderModal from "./components/PurchaseOrderModal";
 import AddStoreModal from "./components/AddStoreModal";
 import RopMarkdownTab from "./components/RopMarkdownTab";
 import PosSimulatorTab from "./components/PosSimulatorTab";
+import ExpensesTab from "./components/ExpensesTab";
 import AddProductTab from "./components/AddProductTab";
-import SkeletonDashboard from "./components/SkeletonDashboard";
+import SkeletonDashboard, {
+  MlPipelineProgressBanner,
+} from "./components/SkeletonDashboard";
 import AiCopilotDrawer from "./components/AiCopilotDrawer";
+import {
+  AnimatedCheckmark,
+  DashboardStaggerContainer,
+  EDITORIAL_EASE,
+  TactileButton,
+} from "./components/MotionPrimitives";
+import {
+  computeFileCacheKey,
+  getCachedCsvResult,
+  setCachedCsvResult,
+} from "./utils/csvCache";
+import { buildOptimisticCsvPreview } from "./utils/fastClientCsvParser";
 
-export default function App() {
+function AppShell() {
   const [activeTab, setActiveTab] = useState("dashboard");
   const [loading, setLoading] = useState(true);
   const [uploading, setUploading] = useState(false);
@@ -39,6 +60,8 @@ export default function App() {
 
   const [stores, setStores] = useState([]);
   const [activeStoreId, setActiveStoreId] = useState(null);
+  const [categoryFilter, setCategoryFilter] = useState("ALL");
+  const [regionFilter, setRegionFilter] = useState("ALL");
   const [storeComparison, setStoreComparison] = useState([]);
   const [summary, setSummary] = useState(null);
   const [products, setProducts] = useState([]);
@@ -51,12 +74,25 @@ export default function App() {
 
   const [poModalProduct, setPoModalProduct] = useState(null);
   const [submittingPo, setSubmittingPo] = useState(false);
+  const [receivingPoId, setReceivingPoId] = useState(null);
+  const [expensesRefreshTick, setExpensesRefreshTick] = useState(0);
   const [applyingMarkdownKey, setApplyingMarkdownKey] = useState(null);
   const [checkingOut, setCheckingOut] = useState(false);
   const [addingProduct, setAddingProduct] = useState(false);
   const [posAlerts, setPosAlerts] = useState([]);
+  const [mlProcessingJob, setMlProcessingJob] = useState(null);
+  const activeJobTimerRef = useRef(null);
 
   const [toast, setToast] = useState(null);
+
+  const stopJobPolling = useCallback(() => {
+    if (activeJobTimerRef.current) {
+      clearTimeout(activeJobTimerRef.current);
+      activeJobTimerRef.current = null;
+    }
+  }, []);
+
+  useEffect(() => () => stopJobPolling(), [stopJobPolling]);
 
   const showToast = useCallback((type, message) => {
     setToast({ type, message });
@@ -81,6 +117,7 @@ export default function App() {
     if (data.purchaseOrders) {
       setPurchaseOrders(data.purchaseOrders);
     }
+    setExpensesRefreshTick((t) => t + 1);
     setSelectedProductKey((prev) => {
       if (
         prev &&
@@ -120,8 +157,70 @@ export default function App() {
     };
   }, [syncInventoryState, showToast]);
 
+  const categoryOptions = useMemo(() => {
+    const set = new Set();
+    for (const p of products) {
+      if (p.ai_cluster) set.add(p.ai_cluster);
+    }
+    return Array.from(set);
+  }, [products]);
+
+  const regionOptions = useMemo(() => {
+    const set = new Set();
+    for (const s of stores) {
+      if (s.location) set.add(s.location);
+    }
+    return Array.from(set);
+  }, [stores]);
+
+  const filteredProducts = useMemo(() => {
+    if (categoryFilter === "ALL" && regionFilter === "ALL") return products;
+    return products.filter((p) => {
+      if (categoryFilter !== "ALL" && p.ai_cluster !== categoryFilter) {
+        return false;
+      }
+      if (regionFilter !== "ALL" && p.store_location !== regionFilter) {
+        return false;
+      }
+      return true;
+    });
+  }, [products, categoryFilter, regionFilter]);
+
+  const filteredSummary = useMemo(() => {
+    if (!summary) return null;
+    if (categoryFilter === "ALL" && regionFilter === "ALL") return summary;
+    const list = filteredProducts;
+    const avgAccuracy =
+      list.length > 0
+        ? Number(
+            (
+              list.reduce((acc, p) => acc + (p.accuracy_pct || 80), 0) /
+              list.length
+            ).toFixed(1)
+          )
+        : 0;
+    return {
+      ...summary,
+      total_products: list.length,
+      total_inventory_value: Number(
+        list.reduce((acc, p) => acc + (p.inventory_value || 0), 0).toFixed(2)
+      ),
+      critical_count: list.filter((p) => p.status === "CRITICAL").length,
+      warning_count: list.filter((p) => p.status === "WARNING").length,
+      healthy_count: list.filter((p) => p.status === "HEALTHY").length,
+      overstock_count: list.filter((p) => p.is_overstock).length,
+      total_predicted_14d_demand: Number(
+        list.reduce((acc, p) => acc + (p.predicted_14d_demand || 0), 0).toFixed(2)
+      ),
+      avg_forecast_accuracy_pct: avgAccuracy,
+      total_anomalies: list.reduce((acc, p) => acc + (p.anomaly_count || 0), 0),
+    };
+  }, [summary, filteredProducts, categoryFilter, regionFilter]);
+
   const handleSelectStore = async (storeId) => {
     setLoading(true);
+    setCategoryFilter("ALL");
+    setRegionFilter("ALL");
     try {
       const data = await fetchInventory(storeId);
       syncInventoryState(data);
@@ -172,22 +271,208 @@ export default function App() {
     }
   };
 
+  const pollBackgroundMlJob = useCallback(
+    (jobId, storeScope, cacheKey = null, datasetLabel = null) => {
+      stopJobPolling();
+      setMlProcessingJob({
+        jobId,
+        stage: "Running ML tournament & IsolationForest anomaly scan...",
+      });
+
+      let attempts = 0;
+      const pollOnce = async () => {
+        attempts += 1;
+        try {
+          const job = await fetchForecastJob(jobId);
+          if (job.status === "completed") {
+            let finalBriefing = job.briefing || null;
+            syncInventoryState(job);
+            if (!finalBriefing) {
+              try {
+                const briefRes = await fetchAiBriefing(
+                  job.activeStoreId || storeScope
+                );
+                if (briefRes?.briefing) {
+                  finalBriefing = briefRes.briefing;
+                  setBriefing(finalBriefing);
+                }
+              } catch {
+                // Keep dashboard state even if optional briefing fetch fails
+              }
+            }
+            const resolvedKey = job.cacheKey || cacheKey;
+            if (resolvedKey && job.products?.length) {
+              setCachedCsvResult(resolvedKey, {
+                datasetName: datasetLabel || job.datasetName,
+                mlReady: true,
+                payload: { ...job, briefing: finalBriefing },
+              });
+            }
+            setMlProcessingJob(null);
+            showToast(
+              "success",
+              "ML forecasts, clusters & AI Executive Briefing ready!"
+            );
+            return;
+          }
+          if (job.status === "failed") {
+            setMlProcessingJob(null);
+            showToast(
+              "error",
+              job.error ||
+                "Background ML refinement failed; showing baseline data."
+            );
+            return;
+          }
+          setMlProcessingJob({
+            jobId,
+            stage: job.stage || "Running ML forecast tournament...",
+          });
+        } catch {
+          // Transient poll error; keep retrying
+        }
+
+        if (attempts < 160) {
+          activeJobTimerRef.current = setTimeout(pollOnce, 450);
+        } else {
+          setMlProcessingJob(null);
+        }
+      };
+
+      activeJobTimerRef.current = setTimeout(pollOnce, 350);
+    },
+    [stopJobPolling, syncInventoryState, showToast]
+  );
+
   const handleUploadFile = async (file, targetStoreId = null) => {
-    setUploading(true);
+    stopJobPolling();
+    setMlProcessingJob(null);
+    setCategoryFilter("ALL");
+    setRegionFilter("ALL");
+
+    const scope = targetStoreId || activeStoreId;
+    let clientCacheKey = null;
+    let localHit = null;
+    let appliedLocalPreview = false;
+
     try {
-      const data = await uploadSalesCsv(
-        file,
-        3,
-        targetStoreId || activeStoreId
-      );
+      clientCacheKey = await computeFileCacheKey(file, 3);
+      localHit = await getCachedCsvResult(clientCacheKey);
+      if (localHit?.payload?.products?.length) {
+        const canPreviewDirectly =
+          !scope ||
+          scope === "ALL" ||
+          localHit.payload.activeStoreId === "ALL" ||
+          localHit.payload.activeStoreId === scope;
+        if (canPreviewDirectly) {
+          syncInventoryState(localHit.payload);
+          setShowUploadPanel(false);
+          setPosAlerts([]);
+          appliedLocalPreview = true;
+        }
+      }
+    } catch {
+      // Ignore client hash/storage read error and continue with upload
+    }
+
+    // Instant browser-side CSV preview (<20ms) when not cached yet
+    if (!appliedLocalPreview) {
+      try {
+        const csvText = await file.text();
+        const preview = buildOptimisticCsvPreview(csvText, {
+          filename: file.name,
+          requestedStoreId: scope,
+          existingStores: stores,
+          leadTimeDays: 3,
+        });
+        if (preview?.error) {
+          showToast("error", preview.error);
+          return;
+        }
+        if (preview?.products?.length) {
+          syncInventoryState(preview);
+          setShowUploadPanel(false);
+          setPosAlerts([]);
+          appliedLocalPreview = true;
+          setMlProcessingJob({
+            jobId: "syncing",
+            stage: "Syncing CSV & queuing ML forecast tournament...",
+          });
+        }
+      } catch {
+        // Fallback to server-only upload if browser text read fails
+      }
+    }
+
+    if (!appliedLocalPreview) {
+      setUploading(true);
+    }
+
+    try {
+      if (clientCacheKey && localHit?.payload?.products?.length) {
+        const activated = await activateCachedDataset({
+          cacheKey: clientCacheKey,
+          storeId: scope,
+          filename: file.name,
+          leadTimeDays: 3,
+        });
+        if (activated?.cacheHit && activated.products?.length) {
+          syncInventoryState(activated);
+          setShowUploadPanel(false);
+          setPosAlerts([]);
+          setCachedCsvResult(activated.cacheKey || clientCacheKey, {
+            datasetName: file.name,
+            mlReady: true,
+            payload: activated,
+          });
+          showToast(
+            "success",
+            activated.message ||
+              `Loaded cached forecast for ${file.name} instantaneously.`
+          );
+          return;
+        }
+      }
+
+      const data = await uploadSalesCsv(file, 3, scope);
       syncInventoryState(data);
       setShowUploadPanel(false);
       setPosAlerts([]);
-      showToast("success", data.message || "Forecast generated successfully.");
+      showToast("success", data.message || "CSV ingested.");
+
+      const resolvedKey = data.cacheKey || clientCacheKey;
+      if (data.cacheHit && resolvedKey && data.products?.length) {
+        setMlProcessingJob(null);
+        setCachedCsvResult(resolvedKey, {
+          datasetName: file.name,
+          mlReady: true,
+          payload: data,
+        });
+      }
+
+      if (data.jobId && data.jobStatus === "processing") {
+        pollBackgroundMlJob(
+          data.jobId,
+          data.activeStoreId || scope,
+          resolvedKey,
+          file.name
+        );
+      } else {
+        setMlProcessingJob(null);
+        if (!data.briefing && data.products?.length) {
+          fetchAiBriefing(data.activeStoreId || scope)
+            .then((b) => {
+              if (b?.briefing) setBriefing(b.briefing);
+            })
+            .catch(() => {});
+        }
+      }
     } catch (err) {
+      setMlProcessingJob(null);
       showToast(
         "error",
-        err?.response?.data?.error || "CSV upload and ML forecasting failed."
+        err?.response?.data?.error ||
+          "Could not reach backend server for CSV sync (showing local preview)."
       );
     } finally {
       setUploading(false);
@@ -196,13 +481,18 @@ export default function App() {
 
   const handleLoadSample = async () => {
     setUploading(true);
+    setCategoryFilter("ALL");
+    setRegionFilter("ALL");
     try {
       const useNetwork = products.length === 0 || activeStoreId === "ALL";
       const data = await loadSampleDataset(activeStoreId, useNetwork);
       syncInventoryState(data);
       setShowUploadPanel(false);
       setPosAlerts([]);
-      showToast("success", data.message || "Sample dataset loaded & forecasted.");
+      showToast(
+        "success",
+        data.message || "Sample dataset loaded & forecasted."
+      );
     } catch (err) {
       showToast(
         "error",
@@ -215,6 +505,8 @@ export default function App() {
 
   const handleLoadNetworkDemo = async () => {
     setUploading(true);
+    setCategoryFilter("ALL");
+    setRegionFilter("ALL");
     try {
       const data = await loadSampleDataset("ALL", true);
       syncInventoryState(data);
@@ -243,6 +535,7 @@ export default function App() {
       });
       syncInventoryState(data);
       setPoModalProduct(null);
+      setExpensesRefreshTick((t) => t + 1);
       showToast("success", data.message);
     } catch (err) {
       showToast(
@@ -251,6 +544,23 @@ export default function App() {
       );
     } finally {
       setSubmittingPo(false);
+    }
+  };
+
+  const handleReceivePo = async (poIdentifier) => {
+    setReceivingPoId(poIdentifier);
+    try {
+      const data = await receivePurchaseOrder(poIdentifier, activeStoreId);
+      syncInventoryState(data);
+      setExpensesRefreshTick((t) => t + 1);
+      showToast("success", data.message);
+    } catch (err) {
+      showToast(
+        "error",
+        err?.response?.data?.error || "Failed to mark Purchase Order as received."
+      );
+    } finally {
+      setReceivingPoId(null);
     }
   };
 
@@ -285,6 +595,7 @@ export default function App() {
       );
       syncInventoryState(data);
       setPosAlerts(data.alerts || []);
+      setExpensesRefreshTick((t) => t + 1);
       if (data.alerts?.length > 0) {
         showToast("error", data.alerts[0].message);
       } else {
@@ -329,63 +640,88 @@ export default function App() {
   const showStoreBadge = activeStoreId === "ALL" || stores.length > 1;
 
   return (
-    <div className="min-h-screen bg-slate-50">
+    <div className="min-h-screen bg-[#F8FAFC] text-[#0F172A] transition-colors duration-200 dark:bg-[#090D16] dark:text-[#F8FAFC]">
       <Navbar
         activeTab={activeTab}
         setActiveTab={setActiveTab}
-        criticalCount={summary?.critical_count || 0}
+        criticalCount={filteredSummary?.critical_count || 0}
+        totalProducts={filteredSummary?.total_products || 0}
+        storeCount={stores.length || 1}
         onOpenUpload={() => setShowUploadPanel((v) => !v)}
         onLoadSample={handleLoadSample}
         onOpenCopilot={() => setCopilotOpen(true)}
         loadingSample={uploading}
       />
 
-      {/* Toast Notification */}
-      {toast && (
-        <div className="fixed bottom-5 left-5 z-50 max-w-md">
-          <div
-            className={`flex items-start gap-3 rounded-xl border px-4 py-3 shadow-lg ${
-              toast.type === "error"
-                ? "border-rose-200 bg-rose-50 text-rose-900"
-                : "border-emerald-200 bg-emerald-50 text-emerald-900"
-            }`}
+      {/* Animated Toast Notification with SVG Checkmark Draw */}
+      <AnimatePresence>
+        {toast && (
+          <motion.div
+            key={toast.message}
+            initial={{ opacity: 0, x: -20, y: 10 }}
+            animate={{ opacity: 1, x: 0, y: 0 }}
+            exit={{ opacity: 0, x: -20, y: 10 }}
+            transition={{ duration: 0.24, ease: EDITORIAL_EASE }}
+            className="fixed bottom-5 left-5 z-50 max-w-md"
           >
-            {toast.type === "error" ? (
-              <AlertCircle className="mt-0.5 h-4 w-4 shrink-0 text-rose-600" />
-            ) : (
-              <CheckCircle2 className="mt-0.5 h-4 w-4 shrink-0 text-emerald-600" />
-            )}
-            <p className="text-xs font-medium">{toast.message}</p>
-            <button
-              type="button"
-              onClick={() => setToast(null)}
-              className="ml-2 text-slate-400 hover:text-slate-600"
+            <div
+              className={`flex items-start gap-3 rounded-xl border bg-white/95 px-4 py-3 shadow-lg backdrop-blur-md dark:bg-[#0F172A]/95 ${
+                toast.type === "error"
+                  ? "border-rose-200 text-[#0F172A] dark:border-rose-500/30 dark:text-white"
+                  : "border-teal-200 text-[#0F172A] dark:border-teal-500/30 dark:text-white"
+              }`}
             >
-              <X className="h-3.5 w-3.5" />
-            </button>
-          </div>
-        </div>
-      )}
+              {toast.type === "error" ? (
+                <AlertCircle className="mt-0.5 h-4 w-4 shrink-0 text-[#E11D48] dark:text-rose-400" />
+              ) : (
+                <AnimatedCheckmark className="mt-0.5 h-4 w-4 shrink-0 text-[#0D9488] dark:text-teal-400" />
+              )}
+              <p className="text-xs font-medium">{toast.message}</p>
+              <button
+                type="button"
+                onClick={() => setToast(null)}
+                className="ml-2 text-[#94A3B8] hover:text-[#0F172A] dark:hover:text-white"
+              >
+                <X className="h-3.5 w-3.5" />
+              </button>
+            </div>
+          </motion.div>
+        )}
+      </AnimatePresence>
 
       {/* Floating AI Copilot Launcher */}
-      {hasData && !copilotOpen && (
-        <button
-          type="button"
-          onClick={() => setCopilotOpen(true)}
-          className="fixed bottom-5 right-5 z-40 inline-flex items-center gap-2 rounded-full bg-slate-900 px-4 py-3 text-xs font-semibold text-white shadow-xl ring-1 ring-indigo-400/40 transition hover:-translate-y-0.5 hover:bg-indigo-600"
-        >
-          <Bot className="h-4 w-4 text-indigo-300" />
-          Ask AI Copilot
-        </button>
-      )}
+      <AnimatePresence>
+        {hasData && !copilotOpen && (
+          <motion.div
+            initial={{ opacity: 0, scale: 0.9 }}
+            animate={{ opacity: 1, scale: 1 }}
+            exit={{ opacity: 0, scale: 0.9 }}
+            transition={{ duration: 0.2, ease: EDITORIAL_EASE }}
+            className="fixed bottom-5 right-5 z-40"
+          >
+            <TactileButton
+              onClick={() => setCopilotOpen(true)}
+              className="inline-flex items-center gap-2 rounded-full border border-[#E2E8F0] bg-[#0F172A] px-4 py-2.5 text-xs font-semibold text-white shadow-lg transition hover:bg-[#1E293B] dark:border-[#1E293B] dark:bg-teal-500 dark:text-[#090D16] dark:hover:bg-teal-400"
+            >
+              <Bot className="h-4 w-4 text-[#0D9488] dark:text-[#090D16]" />
+              Ask AI Copilot
+            </TactileButton>
+          </motion.div>
+        )}
+      </AnimatePresence>
 
       <main className="mx-auto max-w-7xl px-4 py-6 sm:px-6 lg:px-8">
         {stores.length > 0 && (
           <StoreSwitcherBar
             stores={stores}
-            storeComparison={storeComparison}
             activeStoreId={activeStoreId}
             onSelectStore={handleSelectStore}
+            categoryFilter={categoryFilter}
+            onChangeCategory={setCategoryFilter}
+            categoryOptions={categoryOptions}
+            regionFilter={regionFilter}
+            onChangeRegion={setRegionFilter}
+            regionOptions={regionOptions}
             onOpenAddStore={() => setShowAddStoreModal(true)}
             onLoadNetworkDemo={handleLoadNetworkDemo}
             onDeleteStore={handleDeleteStore}
@@ -404,72 +740,137 @@ export default function App() {
           activeStoreId={activeStoreId}
         />
 
-        {loading || uploading ? (
-          <SkeletonDashboard isProcessing={uploading} />
-        ) : activeTab === "add-product" ? (
-          <AddProductTab
-            products={products}
-            stores={stores}
-            activeStoreId={activeStoreId}
-            datasetName={datasetName}
-            onAddProduct={handleAddProduct}
-            addingProduct={addingProduct}
-            onViewProductChart={(key) => {
-              setSelectedProductKey(key);
-              setActiveTab("dashboard");
-            }}
-          />
-        ) : !hasData ? null : activeTab === "dashboard" ? (
-          <>
-            <AiBriefingBanner
-              briefing={briefing}
-              onOpenCopilot={() => setCopilotOpen(true)}
-            />
-            <KpiCards summary={summary} />
-            <ForecastAndSimulator
-              products={products}
-              selectedProductKey={selectedProductKey}
-              onSelectProduct={setSelectedProductKey}
-            />
-            <AnalyticsChartsGrid
-              products={products}
-              stores={stores}
-              storeComparison={storeComparison}
-              activeStoreId={activeStoreId}
-              onSelectProduct={(pid, sid) => {
-                setSelectedProductKey(`${sid || "default"}::${pid}`);
-              }}
-            />
-            <InventoryTable
-              products={products}
-              selectedProductKey={selectedProductKey}
-              onSelectProduct={setSelectedProductKey}
-              onOpenPoModal={setPoModalProduct}
-              showStoreBadge={showStoreBadge}
-            />
-          </>
-        ) : activeTab === "optimizer" ? (
-          <RopMarkdownTab
-            products={products}
-            bundles={bundles}
-            datasetName={datasetName}
-            purchaseOrders={purchaseOrders}
-            onOpenPoModal={setPoModalProduct}
-            onApplyMarkdown={handleApplyMarkdown}
-            applyingMarkdownKey={applyingMarkdownKey}
-            showStoreBadge={showStoreBadge}
-          />
-        ) : (
-          <PosSimulatorTab
-            products={products}
-            datasetName={datasetName}
-            recentTransactions={recentTransactions}
-            posAlerts={posAlerts}
-            onCheckout={handlePosCheckout}
-            checkingOut={checkingOut}
-            showStoreBadge={showStoreBadge}
-          />
-        )}
+        <AnimatePresence mode="wait">
+          {loading || (uploading && !hasData) ? (
+            <motion.div
+              key="skeleton"
+              initial={{ opacity: 0 }}
+              animate={{ opacity: 1 }}
+              exit={{ opacity: 0 }}
+              transition={{ duration: 0.18 }}
+            >
+              <SkeletonDashboard isProcessing={uploading} />
+            </motion.div>
+          ) : activeTab === "add-product" ? (
+            <motion.div
+              key="add-product"
+              initial={{ opacity: 0, y: 8 }}
+              animate={{ opacity: 1, y: 0 }}
+              exit={{ opacity: 0, y: -6 }}
+              transition={{ duration: 0.22, ease: EDITORIAL_EASE }}
+            >
+              <AddProductTab
+                products={products}
+                stores={stores}
+                activeStoreId={activeStoreId}
+                datasetName={datasetName}
+                onAddProduct={handleAddProduct}
+                addingProduct={addingProduct}
+                onViewProductChart={(key) => {
+                  setSelectedProductKey(key);
+                  setActiveTab("dashboard");
+                }}
+              />
+            </motion.div>
+          ) : activeTab === "expenses" ? (
+            <motion.div
+              key={`expenses-${activeStoreId || "ALL"}`}
+              initial={{ opacity: 0, y: 8 }}
+              animate={{ opacity: 1, y: 0 }}
+              exit={{ opacity: 0, y: -6 }}
+              transition={{ duration: 0.22, ease: EDITORIAL_EASE }}
+            >
+              <ExpensesTab
+                activeStoreId={activeStoreId}
+                datasetName={datasetName}
+                products={filteredProducts}
+                onOpenPoModal={setPoModalProduct}
+                onReceivePo={handleReceivePo}
+                receivingPoId={receivingPoId}
+                onGoToPos={() => setActiveTab("pos")}
+                refreshTrigger={expensesRefreshTick}
+              />
+            </motion.div>
+          ) : !hasData ? null : activeTab === "dashboard" ? (
+            <motion.div
+              key={`dashboard-${activeStoreId || "init"}-${categoryFilter}-${regionFilter}`}
+              initial={{ opacity: 0, y: 8 }}
+              animate={{ opacity: 1, y: 0 }}
+              exit={{ opacity: 0, y: -6 }}
+              transition={{ duration: 0.22, ease: EDITORIAL_EASE }}
+            >
+              <DashboardStaggerContainer>
+                <AnimatePresence>
+                  {mlProcessingJob && <MlPipelineProgressBanner />}
+                </AnimatePresence>
+                <AiBriefingBanner
+                  briefing={briefing}
+                  loading={Boolean(mlProcessingJob)}
+                  onOpenCopilot={() => setCopilotOpen(true)}
+                />
+                <KpiCards summary={filteredSummary} />
+                <ForecastAndSimulator
+                  products={filteredProducts}
+                  selectedProductKey={selectedProductKey}
+                  onSelectProduct={setSelectedProductKey}
+                />
+                <AnalyticsChartsGrid
+                  products={filteredProducts}
+                  stores={stores}
+                  storeComparison={storeComparison}
+                  activeStoreId={activeStoreId}
+                  onSelectProduct={(pid, sid) => {
+                    setSelectedProductKey(`${sid || "default"}::${pid}`);
+                  }}
+                />
+                <InventoryTable
+                  products={filteredProducts}
+                  selectedProductKey={selectedProductKey}
+                  onSelectProduct={setSelectedProductKey}
+                  onOpenPoModal={setPoModalProduct}
+                  showStoreBadge={showStoreBadge}
+                />
+              </DashboardStaggerContainer>
+            </motion.div>
+          ) : activeTab === "optimizer" ? (
+            <motion.div
+              key="optimizer"
+              initial={{ opacity: 0, y: 8 }}
+              animate={{ opacity: 1, y: 0 }}
+              exit={{ opacity: 0, y: -6 }}
+              transition={{ duration: 0.22, ease: EDITORIAL_EASE }}
+            >
+              <RopMarkdownTab
+                products={filteredProducts}
+                bundles={bundles}
+                datasetName={datasetName}
+                purchaseOrders={purchaseOrders}
+                onOpenPoModal={setPoModalProduct}
+                onApplyMarkdown={handleApplyMarkdown}
+                applyingMarkdownKey={applyingMarkdownKey}
+                showStoreBadge={showStoreBadge}
+              />
+            </motion.div>
+          ) : (
+            <motion.div
+              key="pos"
+              initial={{ opacity: 0, y: 8 }}
+              animate={{ opacity: 1, y: 0 }}
+              exit={{ opacity: 0, y: -6 }}
+              transition={{ duration: 0.22, ease: EDITORIAL_EASE }}
+            >
+              <PosSimulatorTab
+                products={filteredProducts}
+                datasetName={datasetName}
+                recentTransactions={recentTransactions}
+                posAlerts={posAlerts}
+                onCheckout={handlePosCheckout}
+                checkingOut={checkingOut}
+                showStoreBadge={showStoreBadge}
+              />
+            </motion.div>
+          )}
+        </AnimatePresence>
       </main>
 
       <PurchaseOrderModal
@@ -492,5 +893,15 @@ export default function App() {
         activeStoreId={activeStoreId}
       />
     </div>
+  );
+}
+
+export default function App() {
+  return (
+    <ThemeProvider>
+      <MotionConfig reducedMotion="user">
+        <AppShell />
+      </MotionConfig>
+    </ThemeProvider>
   );
 }

@@ -11,6 +11,11 @@ import {
 } from "lucide-react";
 import { getExportCsvUrl } from "../api/inventoryApi";
 import { formatCurrency, getStatusBadgeClasses } from "../utils/formatters";
+import {
+  BlurFadeUpBlock,
+  SpotlightSurface,
+  TactileButton,
+} from "./MotionPrimitives";
 
 function suggestNextSku(products = []) {
   let maxNum = 100;
@@ -128,12 +133,12 @@ export default function AddProductTab({
 
   if (!storeProducts?.length) {
     return (
-      <div className="rounded-2xl border border-dashed border-slate-300 bg-white p-10 text-center shadow-sm">
-        <FileSpreadsheet className="mx-auto h-10 w-10 text-slate-400" />
-        <h3 className="mt-3 text-base font-semibold text-slate-900">
+      <div className="rounded-2xl border border-dashed border-[#CBD5E1] bg-white p-10 text-center dark:border-[#1E293B] dark:bg-[#0F172A]">
+        <FileSpreadsheet className="mx-auto h-10 w-10 text-[#94A3B8]" />
+        <h3 className="mt-3 text-base font-semibold text-[#0F172A] dark:text-white">
           No Existing CSV Loaded for This Store
         </h3>
-        <p className="mt-1 text-xs text-slate-500">
+        <p className="mt-1 text-xs text-[#64748B] dark:text-slate-400">
           Please upload an existing CSV file (or click{" "}
           <strong>Load Demo Dataset</strong>) above before adding a new product.
         </p>
@@ -142,26 +147,26 @@ export default function AddProductTab({
   }
 
   return (
-    <div className="grid grid-cols-1 gap-6 lg:grid-cols-5">
+    <BlurFadeUpBlock className="grid grid-cols-1 gap-6 lg:grid-cols-5">
       {/* Left 3/5: Add New Product to CSV Form */}
-      <section className="rounded-2xl border border-slate-200 bg-white p-6 shadow-sm lg:col-span-3">
-        <div className="mb-5 flex flex-wrap items-start justify-between gap-3 border-b border-slate-100 pb-4">
+      <SpotlightSurface hoverLift={false} className="p-6 lg:col-span-3">
+        <div className="mb-5 flex flex-wrap items-start justify-between gap-3 border-b border-[#E2E8F0] pb-4 dark:border-[#1E293B]">
           <div className="flex items-center gap-2.5">
-            <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-indigo-50 text-indigo-600">
-              <PackagePlus className="h-5 w-5" />
+            <div className="flex h-9 w-9 items-center justify-center rounded-xl border border-[#E2E8F0] bg-[#F8FAFC] text-[#0D9488] dark:border-[#1E293B] dark:bg-[#090D16] dark:text-teal-400">
+              <PackagePlus className="h-4 w-4" />
             </div>
             <div>
-              <h2 className="text-base font-semibold text-slate-900">
+              <h2 className="text-sm font-bold text-[#0F172A] dark:text-white">
                 Add New Product to Uploaded CSV
               </h2>
-              <p className="text-xs text-slate-500">
+              <p className="text-xs text-[#64748B] dark:text-slate-400">
                 Appends daily sales rows to{" "}
-                <strong className="text-slate-800">{activeFileLabel}</strong>{" "}
+                <strong className="text-[#0F172A] dark:text-white">{activeFileLabel}</strong>{" "}
                 and immediately runs ML forecasting
               </p>
             </div>
           </div>
-          <span className="inline-flex items-center gap-1 rounded-full bg-indigo-50 px-2.5 py-1 text-[11px] font-semibold text-indigo-700">
+          <span className="inline-flex items-center gap-1 rounded-full border border-teal-200 bg-teal-50 px-2.5 py-1 text-[11px] font-semibold text-[#0D9488] dark:border-teal-500/30 dark:bg-teal-500/15 dark:text-teal-300">
             <Sparkles className="h-3 w-3" />
             Auto-Forecasted
           </span>
@@ -170,13 +175,13 @@ export default function AddProductTab({
         <form onSubmit={handleSubmit} className="space-y-4">
           {stores.length > 1 && (
             <div>
-              <label className="mb-1 block text-xs font-semibold text-slate-700">
+              <label className="mb-1 block text-xs font-semibold text-[#475569] dark:text-slate-300">
                 Target Store
               </label>
               <select
                 value={targetStoreId}
                 onChange={(e) => setTargetStoreId(e.target.value)}
-                className="w-full rounded-xl border border-slate-300 bg-slate-50 px-3.5 py-2 text-sm font-medium text-slate-900 focus:border-indigo-500 focus:outline-none"
+                className="w-full rounded-xl border border-[#E2E8F0] bg-[#F8FAFC] px-3.5 py-2 text-sm font-medium text-[#0F172A] focus:border-[#0F172A] focus:outline-none dark:border-[#1E293B] dark:bg-[#090D16] dark:text-white dark:focus:border-teal-400"
               >
                 {stores.map((s) => (
                   <option key={s.store_id} value={s.store_id}>
@@ -188,7 +193,7 @@ export default function AddProductTab({
           )}
           <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
             <div>
-              <label className="mb-1 block text-xs font-semibold text-slate-700">
+              <label className="mb-1 block text-xs font-semibold text-[#475569] dark:text-slate-300">
                 Product ID (SKU)
               </label>
               <input
@@ -197,12 +202,12 @@ export default function AddProductTab({
                 value={productId}
                 onChange={(e) => setProductId(e.target.value)}
                 placeholder="e.g. SKU-116"
-                className="w-full rounded-xl border border-slate-300 px-3.5 py-2 font-mono text-sm text-slate-900 focus:border-indigo-500 focus:outline-none"
+                className="w-full rounded-xl border border-[#E2E8F0] bg-white px-3.5 py-2 font-mono text-sm text-[#0F172A] focus:border-[#0F172A] focus:outline-none dark:border-[#1E293B] dark:bg-[#090D16] dark:text-white dark:focus:border-teal-400"
               />
             </div>
 
             <div>
-              <label className="mb-1 block text-xs font-semibold text-slate-700">
+              <label className="mb-1 block text-xs font-semibold text-[#475569] dark:text-slate-300">
                 Product Name
               </label>
               <input
@@ -211,14 +216,14 @@ export default function AddProductTab({
                 value={productName}
                 onChange={(e) => setProductName(e.target.value)}
                 placeholder="e.g. Organic Matcha Latte 250ml"
-                className="w-full rounded-xl border border-slate-300 px-3.5 py-2 text-sm text-slate-900 focus:border-indigo-500 focus:outline-none"
+                className="w-full rounded-xl border border-[#E2E8F0] bg-white px-3.5 py-2 text-sm text-[#0F172A] focus:border-[#0F172A] focus:outline-none dark:border-[#1E293B] dark:bg-[#090D16] dark:text-white dark:focus:border-teal-400"
               />
             </div>
           </div>
 
           <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
             <div>
-              <label className="mb-1 block text-xs font-semibold text-slate-700">
+              <label className="mb-1 block text-xs font-semibold text-[#475569] dark:text-slate-300">
                 Unit Price ($)
               </label>
               <input
@@ -228,12 +233,12 @@ export default function AddProductTab({
                 required
                 value={price}
                 onChange={(e) => setPrice(e.target.value)}
-                className="w-full rounded-xl border border-slate-300 px-3.5 py-2 text-sm text-slate-900 focus:border-indigo-500 focus:outline-none"
+                className="w-full rounded-xl border border-[#E2E8F0] bg-white px-3.5 py-2 text-sm tabular-nums text-[#0F172A] focus:border-[#0F172A] focus:outline-none dark:border-[#1E293B] dark:bg-[#090D16] dark:text-white dark:focus:border-teal-400"
               />
             </div>
 
             <div>
-              <label className="mb-1 block text-xs font-semibold text-slate-700">
+              <label className="mb-1 block text-xs font-semibold text-[#475569] dark:text-slate-300">
                 Current Stock (Units)
               </label>
               <input
@@ -242,12 +247,12 @@ export default function AddProductTab({
                 required
                 value={currentStock}
                 onChange={(e) => setCurrentStock(e.target.value)}
-                className="w-full rounded-xl border border-slate-300 px-3.5 py-2 text-sm text-slate-900 focus:border-indigo-500 focus:outline-none"
+                className="w-full rounded-xl border border-[#E2E8F0] bg-white px-3.5 py-2 text-sm tabular-nums text-[#0F172A] focus:border-[#0F172A] focus:outline-none dark:border-[#1E293B] dark:bg-[#090D16] dark:text-white dark:focus:border-teal-400"
               />
             </div>
 
             <div>
-              <label className="mb-1 block text-xs font-semibold text-slate-700">
+              <label className="mb-1 block text-xs font-semibold text-[#475569] dark:text-slate-300">
                 Avg Daily Sales (Units/day)
               </label>
               <input
@@ -257,13 +262,13 @@ export default function AddProductTab({
                 required
                 value={avgDailySales}
                 onChange={(e) => setAvgDailySales(e.target.value)}
-                className="w-full rounded-xl border border-slate-300 px-3.5 py-2 text-sm text-slate-900 focus:border-indigo-500 focus:outline-none"
+                className="w-full rounded-xl border border-[#E2E8F0] bg-white px-3.5 py-2 text-sm tabular-nums text-[#0F172A] focus:border-[#0F172A] focus:outline-none dark:border-[#1E293B] dark:bg-[#090D16] dark:text-white dark:focus:border-teal-400"
               />
             </div>
           </div>
 
           <div>
-            <label className="mb-1.5 block text-xs font-semibold text-slate-700">
+            <label className="mb-1.5 block text-xs font-semibold text-[#475569] dark:text-slate-300">
               Historical Sales Rows to Generate in CSV
             </label>
             <div className="flex flex-wrap gap-2">
@@ -274,24 +279,24 @@ export default function AddProductTab({
                   onClick={() => setHistoryDays(days)}
                   className={`rounded-lg border px-3 py-1.5 text-xs font-semibold transition ${
                     historyDays === days
-                      ? "border-indigo-600 bg-indigo-50 text-indigo-700"
-                      : "border-slate-200 bg-slate-50 text-slate-600 hover:bg-slate-100"
+                      ? "border-teal-300 bg-teal-50 text-[#0D9488] dark:border-teal-500/40 dark:bg-teal-500/15 dark:text-teal-300"
+                      : "border-[#E2E8F0] bg-[#F8FAFC] text-[#475569] hover:bg-slate-100 dark:border-[#1E293B] dark:bg-[#090D16] dark:text-slate-400 dark:hover:bg-slate-800"
                   }`}
                 >
                   {days} Days History ({days} CSV rows)
                 </button>
               ))}
             </div>
-            <p className="mt-1 text-[11px] text-slate-400">
+            <p className="mt-1 text-[11px] text-[#94A3B8] dark:text-slate-500">
               14+ days enables seasonal Holt-Winters &amp; Random Forest ML
               tournament backtesting.
             </p>
           </div>
 
           {/* Live Preview Card */}
-          <div className="rounded-xl border border-slate-200 bg-slate-50 p-4">
+          <div className="rounded-xl border border-[#E2E8F0] bg-[#F8FAFC] p-4 dark:border-[#1E293B] dark:bg-[#090D16]">
             <div className="mb-2 flex items-center justify-between">
-              <span className="text-[11px] font-semibold uppercase tracking-wider text-slate-500">
+              <span className="text-[11px] font-semibold uppercase tracking-wider text-[#64748B] dark:text-slate-400">
                 Pre-Submission Forecast Estimate
               </span>
               <span
@@ -302,82 +307,82 @@ export default function AddProductTab({
                 {previewMetrics.status}
               </span>
             </div>
-            <div className="grid grid-cols-2 gap-3 text-xs sm:grid-cols-4">
+            <div className="grid grid-cols-2 gap-3 text-xs tabular-nums sm:grid-cols-4">
               <div>
-                <span className="text-slate-500">Est. 14d Demand</span>
-                <p className="font-bold text-slate-900">
+                <span className="text-[#64748B] dark:text-slate-400">Est. 14d Demand</span>
+                <p className="font-bold text-[#0F172A] dark:text-white">
                   {previewMetrics.est14d} units
                 </p>
               </div>
               <div>
-                <span className="text-slate-500">Days Left</span>
-                <p className="font-bold text-slate-900">
+                <span className="text-[#64748B] dark:text-slate-400">Days Left</span>
+                <p className="font-bold text-[#0F172A] dark:text-white">
                   {previewMetrics.daysLeft >= 999
                     ? "999+"
                     : `${previewMetrics.daysLeft} days`}
                 </p>
               </div>
               <div>
-                <span className="text-slate-500">Est. ROP</span>
-                <p className="font-bold text-slate-900">
+                <span className="text-[#64748B] dark:text-slate-400">Est. ROP</span>
+                <p className="font-bold text-[#0F172A] dark:text-white">
                   {previewMetrics.rop} units
                 </p>
               </div>
               <div>
-                <span className="text-slate-500">Stock Value</span>
-                <p className="font-bold text-emerald-700">
+                <span className="text-[#64748B] dark:text-slate-400">Stock Value</span>
+                <p className="font-bold text-[#0D9488] dark:text-teal-400">
                   {formatCurrency(previewMetrics.stockValue)}
                 </p>
               </div>
             </div>
           </div>
 
-          <button
+          <TactileButton
             type="submit"
             disabled={addingProduct}
-            className="inline-flex w-full items-center justify-center gap-2 rounded-xl bg-indigo-600 px-4 py-2.5 text-sm font-semibold text-white shadow-sm transition hover:bg-indigo-500 disabled:opacity-50"
+            className="inline-flex w-full items-center justify-center gap-2 rounded-xl bg-[#0F172A] px-4 py-2.5 text-xs font-semibold text-white transition hover:bg-[#1E293B] disabled:opacity-50 dark:bg-teal-500 dark:text-[#090D16] dark:hover:bg-teal-400"
           >
             {addingProduct ? (
               <Loader2 className="h-4 w-4 animate-spin" />
             ) : (
-              <PlusCircle className="h-4 w-4" />
+              <PlusCircle className="h-4 w-4 text-[#0D9488] dark:text-[#090D16]" />
             )}
             {addingProduct
               ? "Appending to CSV & Running ML Forecast..."
               : "Add Product to CSV & Run Forecast"}
-          </button>
+          </TactileButton>
         </form>
-      </section>
+      </SpotlightSurface>
 
       {/* Right 2/5: Active CSV File Status, Export & Catalog */}
       <section className="flex flex-col gap-5 lg:col-span-2">
-        <div className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
+        <SpotlightSurface hoverLift={false} className="p-5">
           <div className="flex items-start justify-between gap-3">
             <div className="flex items-center gap-2.5">
-              <div className="flex h-9 w-9 items-center justify-center rounded-xl bg-emerald-50 text-emerald-600">
+              <div className="flex h-9 w-9 items-center justify-center rounded-xl border border-[#E2E8F0] bg-[#F8FAFC] text-[#0D9488] dark:border-[#1E293B] dark:bg-[#090D16] dark:text-teal-400">
                 <FileSpreadsheet className="h-5 w-5" />
               </div>
               <div>
-                <h3 className="text-sm font-semibold text-slate-900">
+                <h3 className="text-sm font-semibold text-[#0F172A] dark:text-white">
                   Active CSV File
                 </h3>
-                <p className="font-mono text-xs text-slate-500">
+                <p className="font-mono text-xs text-[#64748B] dark:text-slate-400">
                   {activeFileLabel}
                 </p>
               </div>
             </div>
           </div>
 
-          <div className="mt-4 grid grid-cols-2 gap-3 rounded-xl bg-slate-50 p-3 text-xs">
+          <div className="mt-4 grid grid-cols-2 gap-3 rounded-xl border border-[#E2E8F0] bg-[#F8FAFC] p-3 text-xs tabular-nums dark:border-[#1E293B] dark:bg-[#090D16]">
             <div>
-              <span className="text-slate-500">Total Products</span>
-              <p className="text-base font-bold text-slate-900">
+              <span className="text-[#64748B] dark:text-slate-400">Total Products</span>
+              <p className="text-base font-bold text-[#0F172A] dark:text-white">
                 {storeProducts?.length || 0} SKUs
               </p>
             </div>
             <div>
-              <span className="text-slate-500">Total CSV Rows</span>
-              <p className="text-base font-bold text-slate-900">
+              <span className="text-[#64748B] dark:text-slate-400">Total CSV Rows</span>
+              <p className="text-base font-bold text-[#0F172A] dark:text-white">
                 {totalCsvRows} rows
               </p>
             </div>
@@ -388,25 +393,25 @@ export default function AddProductTab({
             download={activeFileLabel}
             className={`mt-4 inline-flex w-full items-center justify-center gap-2 rounded-xl px-4 py-2.5 text-xs font-semibold transition ${
               storeProducts?.length
-                ? "bg-slate-900 text-white hover:bg-slate-800"
-                : "pointer-events-none bg-slate-100 text-slate-400"
+                ? "bg-[#0F172A] text-white hover:bg-[#1E293B] dark:bg-teal-500 dark:text-[#090D16] dark:hover:bg-teal-400"
+                : "pointer-events-none bg-slate-100 text-slate-400 dark:bg-slate-800 dark:text-slate-600"
             }`}
           >
             <Download className="h-4 w-4" />
             Download Updated CSV ({activeFileLabel})
           </a>
-          <p className="mt-2 text-[11px] text-slate-500">
+          <p className="mt-2 text-[11px] text-[#64748B] dark:text-slate-400">
             Includes all newly added products, updated POS stock, and applied
             markdown prices.
           </p>
-        </div>
+        </SpotlightSurface>
 
-        <div className="flex-1 rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
-          <h3 className="mb-3 text-sm font-semibold text-slate-900">
+        <SpotlightSurface hoverLift={false} className="flex-1 p-5">
+          <h3 className="mb-3 text-sm font-semibold text-[#0F172A] dark:text-white">
             Products in Active CSV ({sortedCatalog.length})
           </h3>
           {sortedCatalog.length === 0 ? (
-            <p className="text-xs text-slate-500">
+            <p className="text-xs text-[#64748B] dark:text-slate-400">
               No products yet. Fill out the form on the left to start a new CSV
               dataset.
             </p>
@@ -419,23 +424,23 @@ export default function AddProductTab({
                     key={item.product_id}
                     className={`flex items-center justify-between gap-2 rounded-xl border p-3 text-xs ${
                       isNew
-                        ? "border-emerald-200 bg-emerald-50/50"
-                        : "border-slate-100 bg-slate-50/60"
+                        ? "border-teal-200 bg-teal-50/40 dark:border-teal-500/30 dark:bg-teal-500/10"
+                        : "border-[#E2E8F0] bg-[#F8FAFC] dark:border-[#1E293B] dark:bg-[#090D16]"
                     }`}
                   >
                     <div className="min-w-0">
                       <div className="flex items-center gap-1.5">
-                        <span className="truncate font-semibold text-slate-900">
+                        <span className="truncate font-semibold text-[#0F172A] dark:text-white">
                           {item.product_name}
                         </span>
                         {isNew && (
-                          <span className="inline-flex items-center gap-0.5 rounded-full bg-emerald-600 px-1.5 py-0.5 text-[10px] font-bold text-white">
+                          <span className="inline-flex items-center gap-0.5 rounded-full bg-[#0D9488] px-1.5 py-0.5 text-[10px] font-bold text-white">
                             <CheckCircle2 className="h-2.5 w-2.5" />
                             ADDED
                           </span>
                         )}
                       </div>
-                      <p className="mt-0.5 text-[11px] text-slate-500">
+                      <p className="mt-0.5 text-[11px] tabular-nums text-[#64748B] dark:text-slate-400">
                         <span className="font-mono">{item.product_id}</span> ·{" "}
                         {item.current_stock} stock ·{" "}
                         {formatCurrency(item.price)}
@@ -448,9 +453,9 @@ export default function AddProductTab({
                           `${item.store_id || targetStoreId}::${item.product_id}`
                         )
                       }
-                      className="inline-flex shrink-0 items-center gap-1 rounded-lg border border-slate-200 bg-white px-2 py-1 text-[11px] font-medium text-slate-700 hover:bg-slate-50"
+                      className="inline-flex shrink-0 items-center gap-1 rounded-lg border border-[#E2E8F0] bg-white px-2 py-1 text-[11px] font-medium text-[#475569] hover:border-slate-300 hover:text-[#0F172A] dark:border-[#1E293B] dark:bg-[#0F172A] dark:text-slate-300 dark:hover:border-slate-700 dark:hover:text-white"
                     >
-                      <LineChart className="h-3 w-3 text-indigo-600" />
+                      <LineChart className="h-3 w-3 text-[#0D9488] dark:text-teal-400" />
                       View
                     </button>
                   </div>
@@ -458,8 +463,8 @@ export default function AddProductTab({
               })}
             </div>
           )}
-        </div>
+        </SpotlightSurface>
       </section>
-    </div>
+    </BlurFadeUpBlock>
   );
 }
