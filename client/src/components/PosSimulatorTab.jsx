@@ -364,55 +364,114 @@ export default function PosSimulatorTab({
             see live stock deductions.
           </p>
         ) : (
-          <div className="overflow-x-auto">
-            <table className="min-w-full divide-y divide-[#E2E8F0] text-left text-xs dark:divide-[#1E293B]">
-              <thead className="bg-[#F8FAFC] font-semibold uppercase text-[#64748B] dark:bg-[#090D16] dark:text-slate-400">
-                <tr>
-                  <th className="px-4 py-3">Time</th>
-                  <th className="px-4 py-3">Product</th>
-                  <th className="px-4 py-3">Qty Sold</th>
-                  <th className="px-4 py-3">Amount</th>
-                  <th className="px-4 py-3">Stock Change</th>
-                  <th className="px-4 py-3">Post-Sale Status</th>
-                </tr>
-              </thead>
-              <tbody className="divide-y divide-[#E2E8F0] dark:divide-[#1E293B]">
-                {recentTransactions.map((tx) => (
-                  <tr key={tx._id}>
-                    <td className="px-4 py-3 tabular-nums text-[#64748B] dark:text-slate-400">
-                      {new Date(tx.createdAt).toLocaleTimeString()}
-                    </td>
-                    <td className="px-4 py-3 font-medium text-[#0F172A] dark:text-white">
-                      {tx.product_name}{" "}
-                      <span className="font-mono text-[#94A3B8] dark:text-slate-500">
-                        ({tx.product_id}
-                        {tx.store_name ? ` · ${tx.store_name}` : ""})
+          <>
+            {/* Mobile Transaction Cards (< md) */}
+            <div className="block space-y-2.5 md:hidden">
+              {recentTransactions.map((tx) => (
+                <div
+                  key={`mobile-${tx._id}`}
+                  className="rounded-xl border border-[#E2E8F0] bg-[#F8FAFC] p-3.5 text-xs dark:border-[#1E293B] dark:bg-[#090D16]"
+                >
+                  <div className="flex items-start justify-between gap-2">
+                    <div className="min-w-0">
+                      <p className="truncate font-semibold text-[#0F172A] dark:text-white">
+                        {tx.product_name}
+                      </p>
+                      <p className="mt-0.5 text-[11px] text-[#64748B] dark:text-slate-400">
+                        <span className="font-mono">{tx.product_id}</span>
+                        {tx.store_name ? ` · ${tx.store_name}` : ""} ·{" "}
+                        {new Date(tx.createdAt).toLocaleTimeString()}
+                      </p>
+                    </div>
+                    <span
+                      className={`shrink-0 rounded-full px-2 py-0.5 text-[10px] font-semibold ${getStatusBadgeClasses(
+                        tx.status_after
+                      )}`}
+                    >
+                      {tx.status_after}
+                    </span>
+                  </div>
+                  <div className="mt-2.5 grid grid-cols-3 gap-2 border-t border-[#E2E8F0] pt-2 tabular-nums dark:border-[#1E293B]">
+                    <div>
+                      <span className="text-[10px] uppercase text-[#64748B] dark:text-slate-400">
+                        Qty Sold
                       </span>
-                    </td>
-                    <td className="px-4 py-3 font-semibold tabular-nums text-[#0F172A] dark:text-white">
-                      -{tx.quantity}
-                    </td>
-                    <td className="px-4 py-3 font-semibold tabular-nums text-[#0D9488] dark:text-teal-400">
-                      {formatCurrency(tx.total_amount)}
-                    </td>
-                    <td className="px-4 py-3 tabular-nums text-[#475569] dark:text-slate-300">
-                      {tx.stock_before} →{" "}
-                      <strong className="text-[#0F172A] dark:text-white">{tx.stock_after}</strong>
-                    </td>
-                    <td className="px-4 py-3">
-                      <span
-                        className={`rounded-full px-2.5 py-0.5 font-semibold ${getStatusBadgeClasses(
-                          tx.status_after
-                        )}`}
-                      >
-                        {tx.status_after}
+                      <p className="font-semibold text-[#0F172A] dark:text-white">
+                        -{tx.quantity}
+                      </p>
+                    </div>
+                    <div>
+                      <span className="text-[10px] uppercase text-[#64748B] dark:text-slate-400">
+                        Amount
                       </span>
-                    </td>
+                      <p className="font-semibold text-[#0D9488] dark:text-teal-400">
+                        {formatCurrency(tx.total_amount)}
+                      </p>
+                    </div>
+                    <div>
+                      <span className="text-[10px] uppercase text-[#64748B] dark:text-slate-400">
+                        Stock
+                      </span>
+                      <p className="font-semibold text-[#0F172A] dark:text-white">
+                        {tx.stock_before} → {tx.stock_after}
+                      </p>
+                    </div>
+                  </div>
+                </div>
+              ))}
+            </div>
+
+            {/* Desktop Table (>= md) */}
+            <div className="hidden overflow-x-auto md:block">
+              <table className="min-w-full divide-y divide-[#E2E8F0] text-left text-xs dark:divide-[#1E293B]">
+                <thead className="bg-[#F8FAFC] font-semibold uppercase text-[#64748B] dark:bg-[#090D16] dark:text-slate-400">
+                  <tr>
+                    <th className="px-4 py-3">Time</th>
+                    <th className="px-4 py-3">Product</th>
+                    <th className="px-4 py-3">Qty Sold</th>
+                    <th className="px-4 py-3">Amount</th>
+                    <th className="px-4 py-3">Stock Change</th>
+                    <th className="px-4 py-3">Post-Sale Status</th>
                   </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
+                </thead>
+                <tbody className="divide-y divide-[#E2E8F0] dark:divide-[#1E293B]">
+                  {recentTransactions.map((tx) => (
+                    <tr key={tx._id}>
+                      <td className="px-4 py-3 whitespace-nowrap tabular-nums text-[#64748B] dark:text-slate-400">
+                        {new Date(tx.createdAt).toLocaleTimeString()}
+                      </td>
+                      <td className="px-4 py-3 font-medium text-[#0F172A] dark:text-white">
+                        {tx.product_name}{" "}
+                        <span className="font-mono text-[#94A3B8] dark:text-slate-500">
+                          ({tx.product_id}
+                          {tx.store_name ? ` · ${tx.store_name}` : ""})
+                        </span>
+                      </td>
+                      <td className="px-4 py-3 whitespace-nowrap font-semibold tabular-nums text-[#0F172A] dark:text-white">
+                        -{tx.quantity}
+                      </td>
+                      <td className="px-4 py-3 whitespace-nowrap font-semibold tabular-nums text-[#0D9488] dark:text-teal-400">
+                        {formatCurrency(tx.total_amount)}
+                      </td>
+                      <td className="px-4 py-3 whitespace-nowrap tabular-nums text-[#475569] dark:text-slate-300">
+                        {tx.stock_before} →{" "}
+                        <strong className="text-[#0F172A] dark:text-white">{tx.stock_after}</strong>
+                      </td>
+                      <td className="px-4 py-3 whitespace-nowrap">
+                        <span
+                          className={`rounded-full px-2.5 py-0.5 font-semibold ${getStatusBadgeClasses(
+                            tx.status_after
+                          )}`}
+                        >
+                          {tx.status_after}
+                        </span>
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          </>
         )}
       </SpotlightSurface>
     </div>

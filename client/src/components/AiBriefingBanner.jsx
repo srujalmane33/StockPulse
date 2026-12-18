@@ -36,10 +36,10 @@ export default function AiBriefingBanner({
   const extraHighlights = briefing.highlights?.slice(1) || [];
 
   return (
-    <BlurFadeUpBlock className="mb-7 border-l-2 border-[#0D9488] py-0.5 pl-4 dark:border-teal-400">
-      <div className="flex flex-wrap items-start justify-between gap-4">
-        <div className="max-w-4xl">
-          <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
+    <BlurFadeUpBlock className="mb-6 border-l-2 border-[#0D9488] py-0.5 pl-3 dark:border-teal-400 sm:mb-7 sm:pl-4">
+      <div className="flex flex-col justify-between gap-3 sm:flex-row sm:flex-wrap sm:items-start sm:gap-4">
+        <div className="min-w-0 max-w-4xl">
+          <div className="flex flex-wrap items-center gap-x-2.5 gap-y-1">
             <span className="text-[11px] font-semibold uppercase tracking-[0.14em] text-[#0D9488] dark:text-teal-400">
               Executive Briefing
             </span>
@@ -59,12 +59,12 @@ export default function AiBriefingBanner({
           </p>
         </div>
 
-        <div className="flex items-center gap-2">
+        <div className="flex flex-wrap items-center gap-2">
           {extraHighlights.length > 0 && (
             <button
               type="button"
               onClick={() => setExpanded((v) => !v)}
-              className="inline-flex items-center gap-1 rounded-lg px-2.5 py-1 text-xs font-medium text-[#475569] transition hover:bg-slate-100 hover:text-[#0F172A] dark:text-slate-400 dark:hover:bg-slate-800 dark:hover:text-white"
+              className="inline-flex min-h-[36px] items-center gap-1 rounded-lg px-2.5 py-1 text-xs font-medium text-[#475569] transition hover:bg-slate-100 hover:text-[#0F172A] dark:text-slate-400 dark:hover:bg-slate-800 dark:hover:text-white"
             >
               {expanded ? "Less" : "More insights"}
               {expanded ? (
@@ -77,7 +77,7 @@ export default function AiBriefingBanner({
 
           <TactileButton
             onClick={onOpenCopilot}
-            className="inline-flex items-center gap-1.5 rounded-lg border border-[#E2E8F0] bg-white px-3 py-1.5 text-xs font-semibold text-[#0F172A] transition hover:border-slate-300 hover:bg-slate-50 dark:border-[#1E293B] dark:bg-[#0F172A] dark:text-slate-100 dark:hover:border-slate-700 dark:hover:bg-slate-800"
+            className="inline-flex min-h-[36px] items-center gap-1.5 whitespace-nowrap rounded-lg border border-[#E2E8F0] bg-white px-3 py-1.5 text-xs font-semibold text-[#0F172A] transition hover:border-slate-300 hover:bg-slate-50 dark:border-[#1E293B] dark:bg-[#0F172A] dark:text-slate-100 dark:hover:border-slate-700 dark:hover:bg-slate-800"
           >
             <Bot className="h-3.5 w-3.5 text-[#0D9488] dark:text-teal-400" />
             Ask AI Copilot

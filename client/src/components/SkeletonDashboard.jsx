@@ -91,8 +91,8 @@ export default function SkeletonDashboard({ isProcessing = false }) {
         <div className="mt-2 h-3.5 w-3/4 rounded animate-shimmer" />
       </div>
 
-      <div className="border-y border-[#E2E8F0] bg-white/60 py-5 dark:border-[#1E293B] dark:bg-[#0F172A]/60">
-        <div className="grid grid-cols-1 gap-6 sm:grid-cols-2 lg:grid-cols-4 lg:gap-0 lg:divide-x lg:divide-[#E2E8F0] dark:lg:divide-[#1E293B]">
+      <div className="rounded-xl border border-[#E2E8F0] bg-white/60 px-4 py-4 dark:border-[#1E293B] dark:bg-[#0F172A]/60 sm:rounded-none sm:border-x-0 sm:px-0 sm:py-5">
+        <div className="grid grid-cols-2 gap-4 sm:gap-5 lg:grid-cols-4 lg:gap-0 lg:divide-x lg:divide-[#E2E8F0] dark:lg:divide-[#1E293B]">
           {[1, 2, 3, 4].map((i, idx) => (
             <div
               key={i}

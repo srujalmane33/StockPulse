@@ -1,4 +1,10 @@
+
+
+
+# Use Cmd + k then press V to view the preview of this file 
+
 # StockPulse AI — Retail Inventory Intelligence & Demand Forecasting Platform
+
 
 A full-stack microservices web application that empowers retail store managers to upload historical sales CSVs, forecast 14-day product demand using Holt-Winters Exponential Smoothing, monitor stockout & overstock risks, compute smart Reorder Points (ROP), simulate promotional demand scenarios, and run live POS checkout deductions.
 

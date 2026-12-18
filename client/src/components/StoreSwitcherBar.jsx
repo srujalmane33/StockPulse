@@ -29,13 +29,13 @@ export default function StoreSwitcherBar({
   const activeStore = stores.find((s) => s.store_id === activeStoreId);
 
   const selectClass =
-    "cursor-pointer appearance-none rounded-full border border-[#E2E8F0] bg-white py-1.5 pl-8 pr-8 text-xs font-medium text-[#0F172A] transition hover:border-slate-300 focus:border-[#0F172A] focus:outline-none dark:border-[#1E293B] dark:bg-[#0F172A] dark:text-slate-100 dark:hover:border-slate-700 dark:focus:border-teal-400";
+    "min-h-[38px] max-w-[190px] sm:max-w-none cursor-pointer appearance-none truncate rounded-full border border-[#E2E8F0] bg-white py-1.5 pl-8 pr-7 text-xs font-medium text-[#0F172A] transition hover:border-slate-300 focus:border-[#0F172A] focus:outline-none dark:border-[#1E293B] dark:bg-[#0F172A] dark:text-slate-100 dark:hover:border-slate-700 dark:focus:border-teal-400 sm:min-h-[34px] sm:pr-8";
 
   return (
-    <FadeDownBlock className="mb-5 flex flex-wrap items-center justify-between gap-3 border-b border-[#E2E8F0] pb-4 dark:border-[#1E293B]">
-      {/* Left: Pill-Shaped Filter Dropdowns */}
-      <div className="flex flex-wrap items-center gap-2.5">
-        <div className="relative inline-flex items-center">
+    <FadeDownBlock className="mb-5 flex flex-col gap-3 border-b border-[#E2E8F0] pb-4 dark:border-[#1E293B] lg:flex-row lg:items-center lg:justify-between">
+      {/* Left: Pill-Shaped Filter Dropdowns (scrollable on phones) */}
+      <div className="no-scrollbar -mx-4 flex items-center gap-2 overflow-x-auto px-4 pb-0.5 sm:mx-0 sm:flex-wrap sm:gap-2.5 sm:px-0 sm:pb-0">
+        <div className="relative inline-flex shrink-0 items-center">
           {activeStoreId === "ALL" ? (
             <Globe className="pointer-events-none absolute left-3 h-3.5 w-3.5 text-[#0D9488] dark:text-teal-400" />
           ) : (
@@ -99,7 +99,7 @@ export default function StoreSwitcherBar({
           <TactileButton
             onClick={() => onDeleteStore(activeStore)}
             title={`Remove ${activeStore.name}`}
-            className="inline-flex items-center gap-1 rounded-full border border-[#E2E8F0] bg-white px-2.5 py-1.5 text-[11px] font-medium text-[#64748B] transition hover:border-rose-200 hover:bg-rose-50 hover:text-[#E11D48] dark:border-[#1E293B] dark:bg-[#0F172A] dark:text-slate-400 dark:hover:border-rose-500/40 dark:hover:bg-rose-500/10 dark:hover:text-rose-400"
+            className="inline-flex min-h-[38px] shrink-0 items-center gap-1 whitespace-nowrap rounded-full border border-[#E2E8F0] bg-white px-3 py-1.5 text-[11px] font-medium text-[#64748B] transition hover:border-rose-200 hover:bg-rose-50 hover:text-[#E11D48] dark:border-[#1E293B] dark:bg-[#0F172A] dark:text-slate-400 dark:hover:border-rose-500/40 dark:hover:bg-rose-500/10 dark:hover:text-rose-400 sm:min-h-[34px] sm:px-2.5"
           >
             <Trash2 className="h-3 w-3" />
             <span className="hidden sm:inline">Remove</span>
@@ -108,26 +108,26 @@ export default function StoreSwitcherBar({
       </div>
 
       {/* Right: Store Network Actions */}
-      <div className="flex flex-wrap items-center gap-2">
+      <div className="grid grid-cols-2 gap-2 sm:flex sm:flex-wrap sm:items-center">
         <TactileButton
           onClick={onLoadNetworkDemo}
           disabled={loadingNetwork}
-          className="inline-flex items-center gap-1.5 rounded-full border border-[#E2E8F0] bg-white px-3.5 py-1.5 text-xs font-medium text-[#0F172A] transition hover:border-teal-300 hover:bg-teal-50/50 disabled:opacity-50 dark:border-[#1E293B] dark:bg-[#0F172A] dark:text-slate-100 dark:hover:border-teal-500/40 dark:hover:bg-teal-500/10"
+          className="inline-flex min-h-[38px] items-center justify-center gap-1.5 whitespace-nowrap rounded-full border border-[#E2E8F0] bg-white px-3 py-1.5 text-xs font-medium text-[#0F172A] transition hover:border-teal-300 hover:bg-teal-50/50 disabled:opacity-50 dark:border-[#1E293B] dark:bg-[#0F172A] dark:text-slate-100 dark:hover:border-teal-500/40 dark:hover:bg-teal-500/10 sm:min-h-[34px] sm:px-3.5"
         >
           {loadingNetwork ? (
-            <Loader2 className="h-3.5 w-3.5 animate-spin text-[#0D9488] dark:text-teal-400" />
+            <Loader2 className="h-3.5 w-3.5 shrink-0 animate-spin text-[#0D9488] dark:text-teal-400" />
           ) : (
-            <Sparkles className="h-3.5 w-3.5 text-[#0D9488] dark:text-teal-400" />
+            <Sparkles className="h-3.5 w-3.5 shrink-0 text-[#0D9488] dark:text-teal-400" />
           )}
-          {stores.length < 3 ? "Load 3-Store Demo" : "Refresh 3-Store Demo"}
+          <span>{stores.length < 3 ? "Load 3-Store Demo" : "Refresh 3-Store Demo"}</span>
         </TactileButton>
 
         <TactileButton
           onClick={onOpenAddStore}
-          className="inline-flex items-center gap-1.5 rounded-full bg-[#0F172A] px-3.5 py-1.5 text-xs font-semibold text-white transition hover:bg-[#1E293B] dark:bg-teal-500 dark:text-[#090D16] dark:hover:bg-teal-400"
+          className="inline-flex min-h-[38px] items-center justify-center gap-1.5 whitespace-nowrap rounded-full bg-[#0F172A] px-3 py-1.5 text-xs font-semibold text-white transition hover:bg-[#1E293B] dark:bg-teal-500 dark:text-[#090D16] dark:hover:bg-teal-400 sm:min-h-[34px] sm:px-3.5"
         >
-          <Plus className="h-3.5 w-3.5" />
-          Add Store
+          <Plus className="h-3.5 w-3.5 shrink-0" />
+          <span>Add Store</span>
         </TactileButton>
       </div>
     </FadeDownBlock>

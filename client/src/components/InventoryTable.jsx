@@ -82,7 +82,7 @@ export default function InventoryTable({
   return (
     <BlurFadeUpBlock>
       <SpotlightSurface hoverLift={false} className="overflow-hidden">
-        <div className="flex flex-wrap items-center justify-between gap-4 border-b border-[#E2E8F0] px-5 py-4 dark:border-[#1E293B]">
+        <div className="flex flex-col gap-3 border-b border-[#E2E8F0] px-4 py-4 dark:border-[#1E293B] sm:flex-row sm:flex-wrap sm:items-center sm:justify-between sm:gap-4 sm:px-5">
           <div>
             <p className="text-[10px] font-semibold uppercase tracking-[0.16em] text-[#64748B] dark:text-slate-400">
               SKU Ledger
@@ -92,25 +92,25 @@ export default function InventoryTable({
             </h2>
           </div>
 
-          <div className="flex flex-wrap items-center gap-3">
-            <div className="relative">
+          <div className="flex w-full flex-col gap-2.5 sm:w-auto sm:flex-row sm:flex-wrap sm:items-center sm:gap-3">
+            <div className="relative w-full sm:w-auto">
               <Search className="pointer-events-none absolute left-3 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-[#94A3B8]" />
               <input
                 type="text"
                 value={search}
                 onChange={(e) => setSearch(e.target.value)}
                 placeholder="Search SKU, name, cluster..."
-                className="w-56 rounded-lg border border-[#E2E8F0] bg-[#F8FAFC] py-1.5 pl-8 pr-3 text-xs text-[#0F172A] transition focus:border-[#0F172A] focus:bg-white focus:outline-none dark:border-[#1E293B] dark:bg-[#090D16] dark:text-white dark:focus:border-teal-400 dark:focus:bg-[#090D16]"
+                className="min-h-[38px] w-full rounded-lg border border-[#E2E8F0] bg-[#F8FAFC] py-1.5 pl-8 pr-3 text-xs text-[#0F172A] transition focus:border-[#0F172A] focus:bg-white focus:outline-none dark:border-[#1E293B] dark:bg-[#090D16] dark:text-white dark:focus:border-teal-400 dark:focus:bg-[#090D16] sm:min-h-0 sm:w-56"
               />
             </div>
 
-            <div className="flex flex-wrap gap-1 rounded-lg border border-[#E2E8F0] bg-[#F8FAFC] p-0.5 dark:border-[#1E293B] dark:bg-[#090D16]">
+            <div className="no-scrollbar flex items-center gap-1 overflow-x-auto whitespace-nowrap rounded-lg border border-[#E2E8F0] bg-[#F8FAFC] p-0.5 dark:border-[#1E293B] dark:bg-[#090D16]">
               {FILTERS.map((f) => (
                 <button
                   key={f.id}
                   type="button"
                   onClick={() => setStatusFilter(f.id)}
-                  className={`rounded-md px-2.5 py-1 text-[11px] font-semibold transition ${
+                  className={`min-h-[32px] shrink-0 whitespace-nowrap rounded-md px-2.5 py-1 text-[11px] font-semibold transition sm:min-h-0 ${
                     statusFilter === f.id
                       ? "bg-white text-[#0F172A] shadow-2xs dark:bg-slate-800 dark:text-white"
                       : "text-[#64748B] hover:text-[#0F172A] dark:text-slate-400 dark:hover:text-white"
@@ -123,7 +123,162 @@ export default function InventoryTable({
           </div>
         </div>
 
-        <div className="overflow-x-auto">
+        {/* Mobile Card View (< md) */}
+        <div className="block divide-y divide-[#E2E8F0] dark:divide-[#1E293B] md:hidden">
+          {filteredProducts.length === 0 ? (
+            <div className="px-4 py-10 text-center text-xs text-[#64748B] dark:text-slate-400">
+              No products match the current filter.
+            </div>
+          ) : (
+            filteredProducts.map((product) => {
+              const rowKey = `${product.store_id || "default"}::${product.product_id}`;
+              const isSelected =
+                rowKey === selectedProductKey ||
+                product.product_id === selectedProductKey;
+              const capacityRef = Math.max(
+                product.current_stock || 1,
+                (product.predicted_14d_demand || 1) * 1.6,
+                (product.reorder_point || 1) * 2.2
+              );
+              const stockPct = Math.round(
+                ((product.current_stock || 0) / capacityRef) * 100
+              );
+              const barColor =
+                product.status === "CRITICAL"
+                  ? "#E11D48"
+                  : product.is_overstock
+                  ? "#475569"
+                  : product.status === "WARNING"
+                  ? "#64748B"
+                  : "#0D9488";
+              const badgeStatus = product.is_overstock
+                ? "OVERSTOCK"
+                : product.status;
+
+              return (
+                <div
+                  key={`mobile-${rowKey}`}
+                  onClick={() => onSelectProduct(rowKey)}
+                  className={`space-y-3 p-4 transition-colors ${
+                    isSelected
+                      ? "bg-teal-50/40 dark:bg-teal-500/10"
+                      : "bg-white dark:bg-[#0F172A]"
+                  }`}
+                >
+                  <div className="flex items-start justify-between gap-2">
+                    <div className="min-w-0">
+                      <p className="truncate text-sm font-semibold text-[#0F172A] dark:text-white">
+                        {product.product_name}
+                      </p>
+                      <p className="mt-0.5 flex flex-wrap items-center gap-1.5 text-[11px] tabular-nums text-[#64748B] dark:text-slate-400">
+                        <span className="font-mono">{product.product_id}</span>
+                        {showStoreBadge && product.store_name && (
+                          <>
+                            <span>·</span>
+                            <span>{product.store_name}</span>
+                          </>
+                        )}
+                        <span>·</span>
+                        <span>{formatCurrency(product.price)}</span>
+                      </p>
+                    </div>
+                    <span
+                      className={`inline-flex shrink-0 items-center gap-1.5 rounded-full px-2.5 py-0.5 text-[11px] font-semibold ${getStatusBadgeClasses(
+                        badgeStatus
+                      )}`}
+                    >
+                      {product.status === "CRITICAL" && <LowStockPulseDot />}
+                      {getStatusDisplayLabel(product)}
+                    </span>
+                  </div>
+
+                  <div>
+                    <StockProgressBar
+                      pct={stockPct}
+                      barColor={barColor}
+                      heightClass="h-1.5"
+                    />
+                  </div>
+
+                  <div className="grid grid-cols-2 gap-2.5 rounded-xl border border-[#E2E8F0] bg-[#F8FAFC] p-3 text-xs tabular-nums dark:border-[#1E293B] dark:bg-[#090D16]">
+                    <div>
+                      <span className="text-[10px] font-semibold uppercase tracking-wider text-[#64748B] dark:text-slate-400">
+                        Stock Level
+                      </span>
+                      <p className="mt-0.5 font-semibold text-[#0F172A] dark:text-white">
+                        {formatNumber(product.current_stock)} u ·{" "}
+                        <span className="font-normal text-[#64748B] dark:text-slate-400">
+                          {formatCurrency(product.inventory_value)}
+                        </span>
+                      </p>
+                    </div>
+                    <div>
+                      <span className="text-[10px] font-semibold uppercase tracking-wider text-[#64748B] dark:text-slate-400">
+                        14d Demand
+                      </span>
+                      <p className="mt-0.5 font-semibold text-[#0F172A] dark:text-white">
+                        {formatNumber(product.predicted_14d_demand, 1)} u{" "}
+                        <span className="text-[11px] font-normal text-[#0D9488] dark:text-teal-400">
+                          ({product.avg_daily_demand}/d)
+                        </span>
+                      </p>
+                    </div>
+                    <div>
+                      <span className="text-[10px] font-semibold uppercase tracking-wider text-[#64748B] dark:text-slate-400">
+                        Cover Days
+                      </span>
+                      <p className="mt-0.5 font-semibold text-[#0F172A] dark:text-white">
+                        {product.days_until_stockout >= 999
+                          ? "999+ days"
+                          : `${product.days_until_stockout} days`}
+                      </p>
+                    </div>
+                    <div>
+                      <span className="text-[10px] font-semibold uppercase tracking-wider text-[#64748B] dark:text-slate-400">
+                        AI ROP
+                      </span>
+                      <p className="mt-0.5 font-semibold text-[#0F172A] dark:text-white">
+                        {product.reorder_point} u{" "}
+                        {product.needs_reorder && (
+                          <span className="text-[11px] text-[#E11D48] dark:text-rose-400">
+                            (+{product.recommended_order_qty})
+                          </span>
+                        )}
+                      </p>
+                    </div>
+                  </div>
+
+                  <div
+                    className="grid grid-cols-2 gap-2"
+                    onClick={(e) => e.stopPropagation()}
+                  >
+                    <TactileButton
+                      onClick={() => onSelectProduct(rowKey)}
+                      className="inline-flex min-h-[38px] items-center justify-center gap-1.5 rounded-lg border border-[#E2E8F0] bg-white px-3 py-1.5 text-xs font-medium text-[#475569] transition hover:text-[#0F172A] dark:border-[#1E293B] dark:bg-[#090D16] dark:text-slate-300 dark:hover:text-white"
+                    >
+                      <LineChart className="h-3.5 w-3.5 text-[#0D9488] dark:text-teal-400" />
+                      View Chart
+                    </TactileButton>
+                    <TactileButton
+                      onClick={() => onOpenPoModal(product)}
+                      className={`inline-flex min-h-[38px] items-center justify-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-semibold transition ${
+                        product.status === "CRITICAL" || product.needs_reorder
+                          ? "bg-[#0F172A] text-white hover:bg-[#1E293B] dark:bg-teal-500 dark:text-[#090D16] dark:hover:bg-teal-400"
+                          : "border border-[#E2E8F0] bg-[#F8FAFC] text-[#475569] hover:text-[#0F172A] dark:border-[#1E293B] dark:bg-[#090D16] dark:text-slate-300 dark:hover:text-white"
+                      }`}
+                    >
+                      <FilePlus2 className="h-3.5 w-3.5" />
+                      Order PO
+                    </TactileButton>
+                  </div>
+                </div>
+              );
+            })
+          )}
+        </div>
+
+        {/* Desktop Table View (>= md) */}
+        <div className="hidden overflow-x-auto md:block">
           <table className="min-w-full divide-y divide-[#E2E8F0] text-left text-xs dark:divide-[#1E293B]">
             <thead className="bg-[#F8FAFC] text-[10px] font-semibold uppercase tracking-[0.12em] text-[#64748B] dark:bg-[#090D16] dark:text-slate-400">
               <tr>

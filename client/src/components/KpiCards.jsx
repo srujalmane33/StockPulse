@@ -52,24 +52,24 @@ export default function KpiCards({ summary }) {
   ];
 
   return (
-    <BlurFadeUpBlock className="mb-8 border-y border-[#E2E8F0] bg-white/60 py-5 dark:border-[#1E293B] dark:bg-[#0F172A]/60">
-      <div className="grid grid-cols-1 gap-6 sm:grid-cols-2 lg:grid-cols-4 lg:gap-0 lg:divide-x lg:divide-[#E2E8F0] dark:lg:divide-[#1E293B]">
+    <BlurFadeUpBlock className="mb-7 rounded-xl border border-[#E2E8F0] bg-white/60 px-4 py-4 dark:border-[#1E293B] dark:bg-[#0F172A]/60 sm:mb-8 sm:rounded-none sm:border-x-0 sm:px-0 sm:py-5">
+      <div className="grid grid-cols-2 gap-4 sm:gap-5 lg:grid-cols-4 lg:gap-0 lg:divide-x lg:divide-[#E2E8F0] dark:lg:divide-[#1E293B]">
         {metrics.map((m, idx) => (
           <div
             key={m.label}
-            className={`${idx === 0 ? "lg:pr-6" : "lg:px-6"} ${
+            className={`min-w-0 ${idx === 0 ? "lg:pr-6" : "lg:px-6"} ${
               idx === metrics.length - 1 ? "lg:pl-6 lg:pr-0" : ""
             }`}
           >
-            <div className="flex items-center gap-2">
-              <p className="text-[11px] font-semibold uppercase tracking-[0.14em] text-[#64748B] dark:text-slate-400">
+            <div className="flex items-center gap-1.5 sm:gap-2">
+              <p className="text-[10px] font-semibold uppercase tracking-[0.12em] text-[#64748B] dark:text-slate-400 sm:text-[11px] sm:tracking-[0.14em]">
                 {m.label}
               </p>
               {m.isCritical && <LowStockPulseDot />}
             </div>
 
             <p
-              className={`mt-2 text-3xl font-bold tracking-tight tabular-nums ${m.valueClass}`}
+              className={`mt-1.5 truncate text-xl font-bold tracking-tight tabular-nums sm:mt-2 sm:text-2xl lg:text-3xl ${m.valueClass}`}
             >
               <AnimatedCountUp
                 value={m.value}
@@ -79,7 +79,7 @@ export default function KpiCards({ summary }) {
               />
             </p>
 
-            <p className="mt-1.5 text-xs tabular-nums text-[#64748B] dark:text-slate-400">
+            <p className="mt-1 text-[11px] leading-snug tabular-nums text-[#64748B] dark:text-slate-400 sm:mt-1.5 sm:text-xs">
               {m.subtext}
             </p>
           </div>

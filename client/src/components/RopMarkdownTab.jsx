@@ -150,7 +150,7 @@ export default function RopMarkdownTab({
             </div>
           </div>
 
-          <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
+          <div className="grid grid-cols-2 gap-3 sm:gap-4 lg:grid-cols-4">
             {clusterSummary.map((c) => (
               <div
                 key={c.name}
@@ -181,25 +181,25 @@ export default function RopMarkdownTab({
       )}
 
       {/* Smart Reorder Point Calculator Section */}
-      <SpotlightSurface hoverLift={false} className="p-6">
-        <div className="flex flex-wrap items-start justify-between gap-4 border-b border-[#E2E8F0] pb-5 dark:border-[#1E293B]">
-          <div>
+      <SpotlightSurface hoverLift={false} className="p-4 sm:p-6">
+        <div className="flex flex-col justify-between gap-4 border-b border-[#E2E8F0] pb-5 dark:border-[#1E293B] lg:flex-row lg:items-start">
+          <div className="min-w-0">
             <div className="flex items-center gap-2">
-              <ShieldAlert className="h-4 w-4 text-[#0D9488] dark:text-teal-400" />
+              <ShieldAlert className="h-4 w-4 shrink-0 text-[#0D9488] dark:text-teal-400" />
               <h2 className="text-sm font-bold text-[#0F172A] dark:text-white">
                 Smart Reorder Point (ROP) Calculator
               </h2>
             </div>
-            <p className="mt-1 text-xs text-[#64748B] dark:text-slate-400">
+            <p className="mt-1.5 text-xs text-[#64748B] dark:text-slate-400">
               Formula:{" "}
-              <code className="rounded bg-[#F8FAFC] px-2 py-0.5 font-mono text-[#0F172A] ring-1 ring-[#E2E8F0] dark:bg-[#090D16] dark:text-slate-200 dark:ring-[#1E293B]">
+              <code className="inline-block max-w-full break-words rounded bg-[#F8FAFC] px-2 py-0.5 font-mono text-[11px] text-[#0F172A] ring-1 ring-[#E2E8F0] dark:bg-[#090D16] dark:text-slate-200 dark:ring-[#1E293B] sm:text-xs">
                 ROP = (Avg Daily Demand × Lead Time) + Safety Stock
               </code>
             </p>
           </div>
 
-          <div className="flex flex-wrap items-center gap-5 rounded-xl border border-[#E2E8F0] bg-[#F8FAFC] px-4 py-3 dark:border-[#1E293B] dark:bg-[#090D16]">
-            <div>
+          <div className="flex flex-col gap-3 rounded-xl border border-[#E2E8F0] bg-[#F8FAFC] p-3.5 dark:border-[#1E293B] dark:bg-[#090D16] sm:flex-row sm:flex-wrap sm:items-center sm:gap-5 sm:px-4 sm:py-3">
+            <div className="w-full sm:w-auto">
               <label className="flex items-center justify-between gap-3 text-xs font-medium text-[#475569] dark:text-slate-300">
                 <span>Lead Time</span>
                 <span className="font-bold tabular-nums text-[#0F172A] dark:text-white">
@@ -212,11 +212,11 @@ export default function RopMarkdownTab({
                 max={14}
                 value={leadTimeDays}
                 onChange={(e) => setLeadTimeDays(Number(e.target.value))}
-                className="mt-1 w-32 cursor-pointer"
+                className="mt-1.5 w-full cursor-pointer sm:mt-1 sm:w-32"
               />
             </div>
 
-            <div className="border-l border-[#E2E8F0] pl-4 dark:border-[#1E293B]">
+            <div className="border-t border-[#E2E8F0] pt-3 dark:border-[#1E293B] sm:border-t-0 sm:border-l sm:pl-4 sm:pt-0">
               <label className="flex cursor-pointer items-center gap-2 text-xs font-semibold text-[#0F172A] dark:text-white">
                 <input
                   type="checkbox"
@@ -241,7 +241,7 @@ export default function RopMarkdownTab({
                     step={5}
                     value={manualSafetyPct}
                     onChange={(e) => setManualSafetyPct(Number(e.target.value))}
-                    className="w-36 cursor-pointer"
+                    className="w-full cursor-pointer sm:w-36"
                   />
                 </div>
               ) : (
@@ -253,35 +253,35 @@ export default function RopMarkdownTab({
           </div>
         </div>
 
-        <div className="mt-4 mb-3 flex items-center justify-between text-xs text-[#64748B] dark:text-slate-400">
+        <div className="mt-4 mb-3 flex flex-wrap items-center justify-between gap-2 text-xs text-[#64748B] dark:text-slate-400">
           <span>
             <strong className="tabular-nums text-[#0F172A] dark:text-white">{reorderQueue.length}</strong> of {ropAnalysis.length} SKUs
             are at or below their dynamic Reorder Point
           </span>
           <span className="text-[#94A3B8] dark:text-slate-500">
-            Showing all SKUs ordered by urgency
+            Ordered by urgency
           </span>
         </div>
 
         {ropChartData.length > 0 && (
-          <div className="my-4 rounded-xl border border-[#E2E8F0] bg-[#F8FAFC] p-4 dark:border-[#1E293B] dark:bg-[#090D16]">
+          <div className="my-4 rounded-xl border border-[#E2E8F0] bg-[#F8FAFC] p-3.5 dark:border-[#1E293B] dark:bg-[#090D16] sm:p-4">
             <p className="mb-2 text-xs font-semibold text-[#0F172A] dark:text-white">
               Reorder Urgency: Current Stock vs. Dynamic ROP (Top 8)
             </p>
-            <div className="h-52 w-full">
+            <div className="h-[240px] w-full sm:h-52">
               <ResponsiveContainer width="100%" height="100%">
                 <BarChart
                   data={ropChartData}
                   layout="vertical"
-                  margin={{ top: 4, right: 20, left: 20, bottom: 4 }}
+                  margin={{ top: 4, right: 12, left: 4, bottom: 4 }}
                 >
                   <CartesianGrid strokeDasharray="3 3" stroke={gridStroke} />
-                  <XAxis type="number" tick={{ fontSize: 11, fill: tickColor }} />
+                  <XAxis type="number" tick={{ fontSize: 10, fill: tickColor }} />
                   <YAxis
                     type="category"
                     dataKey="name"
-                    width={135}
-                    tick={{ fontSize: 11, fill: tickColor }}
+                    width={102}
+                    tick={{ fontSize: 10, fill: tickColor }}
                   />
                   <Tooltip
                     contentStyle={{
@@ -302,7 +302,93 @@ export default function RopMarkdownTab({
           </div>
         )}
 
-        <div className="overflow-x-auto">
+        {/* Mobile ROP Cards (< md) */}
+        <div className="block space-y-3 md:hidden">
+          {ropAnalysis.map((item) => (
+            <div
+              key={`mob-rop-${item.store_id || "default"}::${item.product_id}`}
+              className="rounded-xl border border-[#E2E8F0] bg-[#F8FAFC] p-3.5 text-xs dark:border-[#1E293B] dark:bg-[#090D16]"
+            >
+              <div className="flex items-start justify-between gap-2">
+                <div className="min-w-0">
+                  <p className="truncate font-semibold text-[#0F172A] dark:text-white">
+                    {item.product_name}
+                  </p>
+                  <p className="mt-0.5 flex flex-wrap items-center gap-1.5 font-mono text-[11px] text-[#64748B] dark:text-slate-400">
+                    <span>{item.product_id}</span>
+                    {showStoreBadge && item.store_name && (
+                      <span className="font-sans">· {item.store_name}</span>
+                    )}
+                    {item.abc_xyz_label && (
+                      <span className="rounded bg-white px-1.5 py-0.5 font-sans text-[10px] font-semibold text-[#475569] ring-1 ring-[#E2E8F0] dark:bg-[#0F172A] dark:text-slate-300 dark:ring-[#1E293B]">
+                        {item.abc_xyz_label}
+                      </span>
+                    )}
+                  </p>
+                </div>
+                {item.triggersReorder ? (
+                  <span className="inline-flex shrink-0 items-center gap-1 rounded-full bg-rose-50 px-2 py-0.5 text-[10px] font-semibold tabular-nums text-[#E11D48] ring-1 ring-rose-200 dark:bg-rose-500/15 dark:text-rose-400 dark:ring-rose-500/30">
+                    Below ROP (-{item.shortfall})
+                  </span>
+                ) : (
+                  <span className="inline-flex shrink-0 items-center gap-1 rounded-full bg-teal-50 px-2 py-0.5 text-[10px] font-semibold text-[#0D9488] ring-1 ring-teal-200 dark:bg-teal-500/15 dark:text-teal-300 dark:ring-teal-500/30">
+                    Sufficient
+                  </span>
+                )}
+              </div>
+
+              <div className="mt-3 grid grid-cols-2 gap-2.5 border-t border-[#E2E8F0] pt-2.5 tabular-nums dark:border-[#1E293B]">
+                <div>
+                  <span className="text-[10px] uppercase text-[#64748B] dark:text-slate-400">
+                    Demand/Day
+                  </span>
+                  <p className="font-semibold text-[#0F172A] dark:text-white">
+                    {item.avg_daily_demand} /day
+                  </p>
+                </div>
+                <div>
+                  <span className="text-[10px] uppercase text-[#64748B] dark:text-slate-400">
+                    Safety Buffer
+                  </span>
+                  <p className="font-semibold text-[#0F172A] dark:text-white">
+                    {item.dynamicSafetyStock} u ({item.effectiveSafetyPct}%)
+                  </p>
+                </div>
+                <div>
+                  <span className="text-[10px] uppercase text-[#64748B] dark:text-slate-400">
+                    Calculated ROP
+                  </span>
+                  <p className="font-bold text-[#0D9488] dark:text-teal-400">
+                    {item.dynamicRop} units
+                  </p>
+                </div>
+                <div>
+                  <span className="text-[10px] uppercase text-[#64748B] dark:text-slate-400">
+                    Current Stock
+                  </span>
+                  <p className="font-semibold text-[#0F172A] dark:text-white">
+                    {item.current_stock} units
+                  </p>
+                </div>
+              </div>
+
+              <TactileButton
+                onClick={() => onOpenPoModal(item)}
+                className={`mt-3 inline-flex min-h-[38px] w-full items-center justify-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-semibold transition ${
+                  item.triggersReorder
+                    ? "bg-[#0F172A] text-white hover:bg-[#1E293B] dark:bg-teal-500 dark:text-[#090D16] dark:hover:bg-teal-400"
+                    : "border border-[#E2E8F0] bg-white text-[#475569] hover:bg-slate-100 dark:border-[#1E293B] dark:bg-[#0F172A] dark:text-slate-300 dark:hover:bg-slate-800"
+                }`}
+              >
+                <FilePlus2 className="h-3.5 w-3.5" />
+                Generate PO
+              </TactileButton>
+            </div>
+          ))}
+        </div>
+
+        {/* Desktop ROP Table (>= md) */}
+        <div className="hidden overflow-x-auto md:block">
           <table className="min-w-full divide-y divide-[#E2E8F0] text-left text-xs dark:divide-[#1E293B]">
             <thead className="bg-[#F8FAFC] font-semibold uppercase tracking-wider text-[#64748B] dark:bg-[#090D16] dark:text-slate-400">
               <tr>
@@ -383,10 +469,10 @@ export default function RopMarkdownTab({
 
       {/* AI Dead-Stock Rescue Bundles */}
       {bundles?.length > 0 && (
-        <SpotlightSurface hoverLift={false} className="p-6">
-          <div className="mb-5 flex flex-wrap items-center justify-between gap-3">
-            <div className="flex items-center gap-2">
-              <Boxes className="h-4 w-4 text-[#0D9488] dark:text-teal-400" />
+        <SpotlightSurface hoverLift={false} className="p-4 sm:p-6">
+          <div className="mb-5 flex flex-col items-start gap-2.5 sm:flex-row sm:items-center sm:justify-between">
+            <div className="flex items-start gap-2 sm:items-center">
+              <Boxes className="mt-0.5 h-4 w-4 shrink-0 text-[#0D9488] dark:text-teal-400 sm:mt-0" />
               <div>
                 <h2 className="text-sm font-bold text-[#0F172A] dark:text-white">
                   AI Dead-Stock Rescue Bundles (Cross-Sell Optimizer)
@@ -397,7 +483,7 @@ export default function RopMarkdownTab({
                 </p>
               </div>
             </div>
-            <span className="rounded-full border border-[#E2E8F0] bg-[#F8FAFC] px-3 py-1 text-xs font-semibold tabular-nums text-[#0F172A] dark:border-[#1E293B] dark:bg-[#090D16] dark:text-white">
+            <span className="shrink-0 rounded-full border border-[#E2E8F0] bg-[#F8FAFC] px-3 py-1 text-xs font-semibold tabular-nums text-[#0F172A] dark:border-[#1E293B] dark:bg-[#090D16] dark:text-white">
               {bundles.length} AI Bundles Generated
             </span>
           </div>
@@ -409,15 +495,15 @@ export default function RopMarkdownTab({
               return (
                 <div
                   key={bKey}
-                  className="flex flex-col justify-between rounded-xl border border-[#E2E8F0] bg-[#F8FAFC] p-5 dark:border-[#1E293B] dark:bg-[#090D16]"
+                  className="flex flex-col justify-between rounded-xl border border-[#E2E8F0] bg-[#F8FAFC] p-4 dark:border-[#1E293B] dark:bg-[#090D16] sm:p-5"
                 >
                   <div>
-                    <div className="flex items-center justify-between gap-2">
+                    <div className="flex flex-col items-start gap-1.5 sm:flex-row sm:items-center sm:justify-between sm:gap-2">
                       <span className="font-mono text-xs font-bold text-[#0F172A] dark:text-white">
                         {b.bundle_id}
                         {showStoreBadge && b.store_name ? ` · ${b.store_name}` : ""}
                       </span>
-                      <span className="rounded-full border border-teal-200 bg-teal-50 px-2.5 py-0.5 text-[11px] font-semibold tabular-nums text-[#0D9488] dark:border-teal-500/30 dark:bg-teal-500/15 dark:text-teal-300">
+                      <span className="shrink-0 rounded-full border border-teal-200 bg-teal-50 px-2.5 py-0.5 text-[11px] font-semibold tabular-nums text-[#0D9488] dark:border-teal-500/30 dark:bg-teal-500/15 dark:text-teal-300">
                         {b.affinity_score_pct}% Affinity
                       </span>
                     </div>
@@ -629,7 +715,7 @@ export default function RopMarkdownTab({
       </SpotlightSurface>
 
       {/* Purchase Orders History */}
-      <SpotlightSurface hoverLift={false} className="p-6">
+      <SpotlightSurface hoverLift={false} className="p-4 sm:p-6">
         <div className="mb-4 flex flex-wrap items-center justify-between gap-2">
           <div className="flex items-center gap-2">
             <ClipboardList className="h-4 w-4 text-[#0D9488] dark:text-teal-400" />
@@ -650,56 +736,119 @@ export default function RopMarkdownTab({
             any low-stock SKU to create one.
           </p>
         ) : (
-          <div className="overflow-x-auto">
-            <table className="min-w-full divide-y divide-[#E2E8F0] text-left text-xs dark:divide-[#1E293B]">
-              <thead className="bg-[#F8FAFC] font-semibold uppercase text-[#64748B] dark:bg-[#090D16] dark:text-slate-400">
-                <tr>
-                  <th className="px-4 py-3">PO #</th>
-                  <th className="px-4 py-3">Product</th>
-                  <th className="px-4 py-3">Qty Ordered</th>
-                  <th className="px-4 py-3">Est. Cost</th>
-                  <th className="px-4 py-3">Supplier</th>
-                  <th className="px-4 py-3">Status</th>
-                </tr>
-              </thead>
-              <tbody className="divide-y divide-[#E2E8F0] dark:divide-[#1E293B]">
-                {purchaseOrders.map((po) => (
-                  <tr key={po._id || po.po_number}>
-                    <td className="px-4 py-3 font-mono font-semibold text-[#0F172A] dark:text-white">
-                      {po.po_number}
-                    </td>
-                    <td className="px-4 py-3 text-[#0F172A] dark:text-slate-200">
-                      {po.product_name}{" "}
-                      <span className="text-[#94A3B8] dark:text-slate-500">
-                        ({po.product_id}
-                        {po.store_name ? ` · ${po.store_name}` : ""})
+          <>
+            {/* Mobile PO Cards (< md) */}
+            <div className="block space-y-2.5 md:hidden">
+              {purchaseOrders.map((po) => (
+                <div
+                  key={`mob-po-${po._id || po.po_number}`}
+                  className="rounded-xl border border-[#E2E8F0] bg-[#F8FAFC] p-3.5 text-xs dark:border-[#1E293B] dark:bg-[#090D16]"
+                >
+                  <div className="flex items-start justify-between gap-2">
+                    <div className="min-w-0">
+                      <p className="font-mono text-xs font-bold text-[#0F172A] dark:text-white">
+                        {po.po_number}
+                      </p>
+                      <p className="mt-0.5 truncate font-semibold text-[#0F172A] dark:text-slate-200">
+                        {po.product_name}
+                      </p>
+                      <p className="text-[11px] text-[#64748B] dark:text-slate-400">
+                        {po.product_id}
+                        {po.store_name ? ` · ${po.store_name}` : ""}
+                      </p>
+                    </div>
+                    <span
+                      className={`shrink-0 rounded-full px-2.5 py-0.5 text-[10px] font-semibold ${
+                        po.status === "RECEIVED"
+                          ? getStatusBadgeClasses("HEALTHY")
+                          : "bg-slate-100 text-[#0F172A] ring-1 ring-slate-300 dark:bg-slate-800 dark:text-slate-200 dark:ring-slate-700"
+                      }`}
+                    >
+                      {po.status}
+                    </span>
+                  </div>
+                  <div className="mt-2.5 grid grid-cols-3 gap-2 border-t border-[#E2E8F0] pt-2 tabular-nums dark:border-[#1E293B]">
+                    <div>
+                      <span className="text-[10px] uppercase text-[#64748B] dark:text-slate-400">
+                        Qty
                       </span>
-                    </td>
-                    <td className="px-4 py-3 font-semibold tabular-nums text-[#0F172A] dark:text-white">
-                      {formatNumber(po.order_qty)} units
-                    </td>
-                    <td className="px-4 py-3 tabular-nums text-[#0F172A] dark:text-slate-200">
-                      {formatCurrency(po.estimated_cost)}
-                    </td>
-                    <td className="px-4 py-3 text-[#64748B] dark:text-slate-400">
-                      {po.supplier_name}
-                    </td>
-                    <td className="px-4 py-3">
-                      <span
-                        className={`rounded-full px-2.5 py-0.5 font-semibold ${
-                          po.status === "RECEIVED"
-                            ? getStatusBadgeClasses("HEALTHY")
-                            : "bg-slate-100 text-[#0F172A] ring-1 ring-slate-300 dark:bg-slate-800 dark:text-slate-200 dark:ring-slate-700"
-                        }`}
-                      >
-                        {po.status}
+                      <p className="font-semibold text-[#0F172A] dark:text-white">
+                        {formatNumber(po.order_qty)} u
+                      </p>
+                    </div>
+                    <div>
+                      <span className="text-[10px] uppercase text-[#64748B] dark:text-slate-400">
+                        Est. Cost
                       </span>
-                    </td>
+                      <p className="font-semibold text-[#0F172A] dark:text-white">
+                        {formatCurrency(po.estimated_cost)}
+                      </p>
+                    </div>
+                    <div>
+                      <span className="text-[10px] uppercase text-[#64748B] dark:text-slate-400">
+                        Supplier
+                      </span>
+                      <p className="truncate font-medium text-[#64748B] dark:text-slate-300">
+                        {po.supplier_name}
+                      </p>
+                    </div>
+                  </div>
+                </div>
+              ))}
+            </div>
+
+            {/* Desktop PO Table (>= md) */}
+            <div className="hidden overflow-x-auto md:block">
+              <table className="min-w-full divide-y divide-[#E2E8F0] text-left text-xs dark:divide-[#1E293B]">
+                <thead className="bg-[#F8FAFC] font-semibold uppercase text-[#64748B] dark:bg-[#090D16] dark:text-slate-400">
+                  <tr>
+                    <th className="px-4 py-3">PO #</th>
+                    <th className="px-4 py-3">Product</th>
+                    <th className="px-4 py-3">Qty Ordered</th>
+                    <th className="px-4 py-3">Est. Cost</th>
+                    <th className="px-4 py-3">Supplier</th>
+                    <th className="px-4 py-3">Status</th>
                   </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
+                </thead>
+                <tbody className="divide-y divide-[#E2E8F0] dark:divide-[#1E293B]">
+                  {purchaseOrders.map((po) => (
+                    <tr key={po._id || po.po_number}>
+                      <td className="px-4 py-3 whitespace-nowrap font-mono font-semibold text-[#0F172A] dark:text-white">
+                        {po.po_number}
+                      </td>
+                      <td className="px-4 py-3 text-[#0F172A] dark:text-slate-200">
+                        {po.product_name}{" "}
+                        <span className="text-[#94A3B8] dark:text-slate-500">
+                          ({po.product_id}
+                          {po.store_name ? ` · ${po.store_name}` : ""})
+                        </span>
+                      </td>
+                      <td className="px-4 py-3 whitespace-nowrap font-semibold tabular-nums text-[#0F172A] dark:text-white">
+                        {formatNumber(po.order_qty)} units
+                      </td>
+                      <td className="px-4 py-3 whitespace-nowrap tabular-nums text-[#0F172A] dark:text-slate-200">
+                        {formatCurrency(po.estimated_cost)}
+                      </td>
+                      <td className="px-4 py-3 text-[#64748B] dark:text-slate-400">
+                        {po.supplier_name}
+                      </td>
+                      <td className="px-4 py-3 whitespace-nowrap">
+                        <span
+                          className={`rounded-full px-2.5 py-0.5 font-semibold ${
+                            po.status === "RECEIVED"
+                              ? getStatusBadgeClasses("HEALTHY")
+                              : "bg-slate-100 text-[#0F172A] ring-1 ring-slate-300 dark:bg-slate-800 dark:text-slate-200 dark:ring-slate-700"
+                          }`}
+                        >
+                          {po.status}
+                        </span>
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          </>
         )}
       </SpotlightSurface>
     </BlurFadeUpBlock>

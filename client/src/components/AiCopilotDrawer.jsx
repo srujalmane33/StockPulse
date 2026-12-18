@@ -108,17 +108,17 @@ export default function AiCopilotDrawer({ open, onClose, activeStoreId }) {
           animate={{ opacity: 1 }}
           exit={{ opacity: 0 }}
           transition={{ duration: 0.2 }}
-          className="fixed inset-0 z-50 flex justify-end bg-[#0F172A]/40 backdrop-blur-sm dark:bg-black/60"
-          onClick={onClose}
-        >
-          <motion.div
-            initial={{ x: "100%", opacity: 0.8 }}
-            animate={{ x: 0, opacity: 1 }}
-            exit={{ x: "100%", opacity: 0.8 }}
-            transition={{ duration: 0.26, ease: EDITORIAL_EASE }}
-            onClick={(e) => e.stopPropagation()}
-            className="flex h-full w-full max-w-md flex-col border-l border-[#E2E8F0] bg-white shadow-2xl dark:border-[#1E293B] dark:bg-[#0F172A]"
+            className="fixed inset-0 z-50 flex items-end justify-end bg-[#0F172A]/40 backdrop-blur-sm dark:bg-black/60 sm:items-stretch"
+            onClick={onClose}
           >
+            <motion.div
+              initial={{ x: "100%", opacity: 0.8 }}
+              animate={{ x: 0, opacity: 1 }}
+              exit={{ x: "100%", opacity: 0.8 }}
+              transition={{ duration: 0.26, ease: EDITORIAL_EASE }}
+              onClick={(e) => e.stopPropagation()}
+              className="flex h-[88vh] w-full flex-col rounded-t-2xl border-t border-[#E2E8F0] bg-white shadow-2xl dark:border-[#1E293B] dark:bg-[#0F172A] sm:h-full sm:max-w-md sm:rounded-none sm:border-t-0 sm:border-l"
+            >
             <div className="flex items-center justify-between border-b border-[#E2E8F0] bg-blueprint-grid px-5 py-4 dark:border-[#1E293B]">
               <div className="flex items-center gap-2.5">
                 <div className="flex h-9 w-9 items-center justify-center rounded-xl bg-[#0F172A] text-white dark:bg-slate-800">

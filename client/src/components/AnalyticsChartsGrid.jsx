@@ -1051,7 +1051,7 @@ export default function AnalyticsChartsGrid({
           </div>
         </div>
 
-        <div className="h-72 w-full">
+        <div className="h-[240px] w-full sm:h-72">
           {macroChartStyle === "treemap" && (
             <ResponsiveContainer width="100%" height="100%">
               <Treemap
@@ -1093,7 +1093,7 @@ export default function AnalyticsChartsGrid({
             <ResponsiveContainer width="100%" height="100%">
               <AreaChart
                 data={stackedAreaData}
-                margin={{ top: 10, right: 16, left: -8, bottom: 0 }}
+                margin={{ top: 10, right: 8, left: -16, bottom: 0 }}
               >
                 <CartesianGrid
                   strokeDasharray="3 3"
@@ -1102,13 +1102,13 @@ export default function AnalyticsChartsGrid({
                 />
                 <XAxis
                   dataKey="date"
-                  tick={{ fontSize: 11, fill: tickColor }}
-                  minTickGap={16}
+                  tick={{ fontSize: 10, fill: tickColor }}
+                  minTickGap={22}
                   axisLine={{ stroke: gridStroke }}
                   tickLine={false}
                 />
                 <YAxis
-                  tick={{ fontSize: 11, fill: tickColor }}
+                  tick={{ fontSize: 10, fill: tickColor }}
                   axisLine={false}
                   tickLine={false}
                 />
@@ -1148,14 +1148,14 @@ export default function AnalyticsChartsGrid({
 
           {macroChartStyle === "scatter" && (
             <ResponsiveContainer width="100%" height="100%">
-              <ScatterChart margin={{ top: 10, right: 16, left: -8, bottom: 4 }}>
+              <ScatterChart margin={{ top: 10, right: 8, left: -14, bottom: 4 }}>
                 <CartesianGrid strokeDasharray="3 3" stroke={gridStroke} />
                 <XAxis
                   type="number"
                   dataKey="x"
                   name="Days Cover"
                   domain={[0, 65]}
-                  tick={{ fontSize: 11, fill: tickColor }}
+                  tick={{ fontSize: 10, fill: tickColor }}
                   unit="d"
                   axisLine={{ stroke: gridStroke }}
                   tickLine={false}
@@ -1164,7 +1164,7 @@ export default function AnalyticsChartsGrid({
                   type="number"
                   dataKey="y"
                   name="14d Revenue"
-                  tick={{ fontSize: 11, fill: tickColor }}
+                  tick={{ fontSize: 10, fill: tickColor }}
                   tickFormatter={(v) => `$${v}`}
                   axisLine={false}
                   tickLine={false}
@@ -1400,13 +1400,13 @@ export default function AnalyticsChartsGrid({
             </div>
           </div>
 
-          <div className="h-60 w-full">
+          <div className="h-[240px] w-full">
             <ResponsiveContainer width="100%" height="100%">
-              <RadarChart data={radarData} cx="50%" cy="50%" outerRadius="72%">
+              <RadarChart data={radarData} cx="50%" cy="50%" outerRadius="68%">
                 <PolarGrid stroke={gridStroke} />
                 <PolarAngleAxis
                   dataKey="metric"
-                  tick={{ fontSize: 11, fill: tickColor, fontWeight: 500 }}
+                  tick={{ fontSize: 10, fill: tickColor, fontWeight: 500 }}
                 />
                 <PolarRadiusAxis
                   angle={30}

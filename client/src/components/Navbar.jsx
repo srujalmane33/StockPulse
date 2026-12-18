@@ -53,24 +53,68 @@ export default function Navbar({
       />
 
       <FadeDownBlock className="relative mx-auto max-w-7xl px-4 sm:px-6 lg:px-8">
-        <div className="flex flex-wrap items-end justify-between gap-4 pt-5 pb-4">
-          {/* Editorial Eyebrow + Bold Title */}
-          <div>
-            <p className="text-[11px] font-semibold uppercase tracking-[0.18em] text-[#64748B] dark:text-slate-400">
-              — Inventory Intelligence
-            </p>
-            <div className="mt-1 flex items-baseline gap-3">
-              <h1 className="text-2xl font-bold tracking-tight text-[#0F172A] dark:text-white">
-                StockPulse AI
-              </h1>
-              <span className="hidden text-xs font-medium text-[#64748B] dark:text-slate-400 sm:inline">
-                Demand Forecasting &amp; Multi-Store Control
+        <div className="flex flex-col gap-3 pt-4 pb-3 sm:flex-row sm:flex-wrap sm:items-end sm:justify-between sm:gap-4 sm:pt-5 sm:pb-4">
+          {/* Top Row: Editorial Eyebrow + Bold Title + Mobile Theme Toggle */}
+          <div className="flex items-start justify-between gap-3">
+            <div className="min-w-0">
+              <p className="text-[10px] font-semibold uppercase tracking-[0.18em] text-[#64748B] dark:text-slate-400 sm:text-[11px]">
+                — Inventory Intelligence
+              </p>
+              <div className="mt-1 flex items-baseline gap-3">
+                <h1 className="text-xl font-bold tracking-tight text-[#0F172A] dark:text-white sm:text-2xl">
+                  StockPulse AI
+                </h1>
+                <span className="hidden text-xs font-medium text-[#64748B] dark:text-slate-400 sm:inline">
+                  Demand Forecasting &amp; Multi-Store Control
+                </span>
+              </div>
+            </div>
+
+            {/* Mobile-only SKU pill + Theme Toggle on top row */}
+            <div className="flex shrink-0 items-center gap-2 sm:hidden">
+              <span className="rounded-lg border border-[#E2E8F0] bg-white/80 px-2 py-1 text-[11px] font-medium tabular-nums text-[#475569] dark:border-[#1E293B] dark:bg-[#0F172A] dark:text-slate-300">
+                <strong className="text-[#0F172A] dark:text-white">
+                  {formatNumber(totalProducts)}
+                </strong>{" "}
+                SKUs
               </span>
+              <TactileButton
+                onClick={toggleTheme}
+                aria-label={isDark ? "Switch to light mode" : "Switch to dark mode"}
+                title={isDark ? "Switch to Light Mode" : "Switch to Dark Mode"}
+                className="inline-flex min-h-[38px] min-w-[38px] items-center justify-center rounded-lg border border-[#E2E8F0] bg-white px-2.5 text-xs font-medium text-[#475569] transition hover:border-slate-300 hover:text-[#0F172A] dark:border-[#1E293B] dark:bg-[#0F172A] dark:text-slate-300 dark:hover:border-slate-700 dark:hover:text-white"
+              >
+                <AnimatePresence mode="wait" initial={false}>
+                  {isDark ? (
+                    <motion.span
+                      key="sun-mobile"
+                      initial={{ rotate: -60, opacity: 0, scale: 0.75 }}
+                      animate={{ rotate: 0, opacity: 1, scale: 1 }}
+                      exit={{ rotate: 60, opacity: 0, scale: 0.75 }}
+                      transition={{ duration: 0.18, ease: EDITORIAL_EASE }}
+                      className="inline-flex items-center"
+                    >
+                      <Sun className="h-4 w-4 text-amber-400" />
+                    </motion.span>
+                  ) : (
+                    <motion.span
+                      key="moon-mobile"
+                      initial={{ rotate: 60, opacity: 0, scale: 0.75 }}
+                      animate={{ rotate: 0, opacity: 1, scale: 1 }}
+                      exit={{ rotate: -60, opacity: 0, scale: 0.75 }}
+                      transition={{ duration: 0.18, ease: EDITORIAL_EASE }}
+                      className="inline-flex items-center"
+                    >
+                      <Moon className="h-4 w-4 text-[#475569]" />
+                    </motion.span>
+                  )}
+                </AnimatePresence>
+              </TactileButton>
             </div>
           </div>
 
-          {/* Right: Record Count + Compact Actions + Dark/Light Mode Toggle */}
-          <div className="flex flex-wrap items-center gap-2">
+          {/* Right (Desktop) / Compact 2x2 Grid (Mobile): Actions */}
+          <div className="grid grid-cols-2 gap-2 sm:flex sm:flex-wrap sm:items-center sm:gap-2">
             <div className="mr-1 hidden items-center gap-2 border-r border-[#E2E8F0] pr-3 text-xs text-[#64748B] dark:border-[#1E293B] dark:text-slate-400 md:flex">
               <span className="tabular-nums font-semibold text-[#0F172A] dark:text-white">
                 {formatNumber(totalProducts)}
@@ -87,7 +131,7 @@ export default function Navbar({
               onClick={toggleTheme}
               aria-label={isDark ? "Switch to light mode" : "Switch to dark mode"}
               title={isDark ? "Switch to Light Mode" : "Switch to Dark Mode"}
-              className="inline-flex items-center gap-1.5 rounded-lg border border-[#E2E8F0] bg-white px-2.5 py-1.5 text-xs font-medium text-[#475569] transition hover:border-slate-300 hover:text-[#0F172A] dark:border-[#1E293B] dark:bg-[#0F172A] dark:text-slate-300 dark:hover:border-slate-700 dark:hover:text-white"
+              className="hidden min-h-[36px] items-center gap-1.5 rounded-lg border border-[#E2E8F0] bg-white px-2.5 py-1.5 text-xs font-medium text-[#475569] transition hover:border-slate-300 hover:text-[#0F172A] dark:border-[#1E293B] dark:bg-[#0F172A] dark:text-slate-300 dark:hover:border-slate-700 dark:hover:text-white sm:inline-flex"
             >
               <AnimatePresence mode="wait" initial={false}>
                 {isDark ? (
@@ -100,7 +144,7 @@ export default function Navbar({
                     className="inline-flex items-center gap-1.5"
                   >
                     <Sun className="h-3.5 w-3.5 text-amber-400" />
-                    <span className="hidden sm:inline">Light</span>
+                    <span>Light</span>
                   </motion.span>
                 ) : (
                   <motion.span
@@ -112,7 +156,7 @@ export default function Navbar({
                     className="inline-flex items-center gap-1.5"
                   >
                     <Moon className="h-3.5 w-3.5 text-[#475569]" />
-                    <span className="hidden sm:inline">Dark</span>
+                    <span>Dark</span>
                   </motion.span>
                 )}
               </AnimatePresence>
@@ -120,10 +164,10 @@ export default function Navbar({
 
             <TactileButton
               onClick={onOpenCopilot}
-              className="group inline-flex items-center gap-1.5 rounded-lg border border-[#E2E8F0] bg-white px-3 py-1.5 text-xs font-medium text-[#0F172A] transition hover:border-slate-300 hover:bg-slate-50 dark:border-[#1E293B] dark:bg-[#0F172A] dark:text-slate-100 dark:hover:border-slate-700 dark:hover:bg-slate-800"
+              className="group inline-flex min-h-[38px] items-center justify-center gap-1.5 whitespace-nowrap rounded-lg border border-[#E2E8F0] bg-white px-3 py-1.5 text-xs font-medium text-[#0F172A] transition hover:border-slate-300 hover:bg-slate-50 dark:border-[#1E293B] dark:bg-[#0F172A] dark:text-slate-100 dark:hover:border-slate-700 dark:hover:bg-slate-800 sm:min-h-[36px]"
             >
-              <Bot className="h-3.5 w-3.5 text-[#0D9488] transition-transform duration-200 group-hover:scale-110 dark:text-teal-400" />
-              AI Copilot
+              <Bot className="h-3.5 w-3.5 shrink-0 text-[#0D9488] transition-transform duration-200 group-hover:scale-110 dark:text-teal-400" />
+              <span>AI Copilot</span>
             </TactileButton>
 
             <motion.a
@@ -132,37 +176,37 @@ export default function Navbar({
               transition={{ duration: 0.15, ease: EDITORIAL_EASE }}
               href={getSampleCsvDownloadUrl()}
               download="sample_retail_sales_60d.csv"
-              className="group inline-flex items-center gap-1.5 rounded-lg border border-[#E2E8F0] bg-white px-3 py-1.5 text-xs font-medium text-[#475569] transition hover:border-slate-300 hover:text-[#0F172A] dark:border-[#1E293B] dark:bg-[#0F172A] dark:text-slate-300 dark:hover:border-slate-700 dark:hover:text-white"
+              className="group inline-flex min-h-[38px] items-center justify-center gap-1.5 whitespace-nowrap rounded-lg border border-[#E2E8F0] bg-white px-3 py-1.5 text-xs font-medium text-[#475569] transition hover:border-slate-300 hover:text-[#0F172A] dark:border-[#1E293B] dark:bg-[#0F172A] dark:text-slate-300 dark:hover:border-slate-700 dark:hover:text-white sm:min-h-[36px]"
             >
-              <Download className="h-3.5 w-3.5 transition-transform duration-200 group-hover:scale-110" />
-              Sample CSV
+              <Download className="h-3.5 w-3.5 shrink-0 transition-transform duration-200 group-hover:scale-110" />
+              <span>Sample CSV</span>
             </motion.a>
 
             <TactileButton
               onClick={onLoadSample}
               disabled={loadingSample}
-              className="group inline-flex items-center gap-1.5 rounded-lg border border-teal-200 bg-teal-50/70 px-3 py-1.5 text-xs font-semibold text-[#0D9488] transition hover:bg-teal-50 disabled:opacity-50 dark:border-teal-500/30 dark:bg-teal-500/15 dark:text-teal-300 dark:hover:bg-teal-500/25"
+              className="group inline-flex min-h-[38px] items-center justify-center gap-1.5 whitespace-nowrap rounded-lg border border-teal-200 bg-teal-50/70 px-3 py-1.5 text-xs font-semibold text-[#0D9488] transition hover:bg-teal-50 disabled:opacity-50 dark:border-teal-500/30 dark:bg-teal-500/15 dark:text-teal-300 dark:hover:bg-teal-500/25 sm:min-h-[36px]"
             >
               {loadingSample ? (
-                <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                <Loader2 className="h-3.5 w-3.5 shrink-0 animate-spin" />
               ) : (
-                <Sparkles className="h-3.5 w-3.5 transition-transform duration-200 group-hover:scale-110" />
+                <Sparkles className="h-3.5 w-3.5 shrink-0 transition-transform duration-200 group-hover:scale-110" />
               )}
-              {loadingSample ? "Running ML..." : "Load Demo Dataset"}
+              <span>{loadingSample ? "Running ML..." : "Load Demo Dataset"}</span>
             </TactileButton>
 
             <TactileButton
               onClick={onOpenUpload}
-              className="group inline-flex items-center gap-1.5 rounded-lg bg-[#0F172A] px-3.5 py-1.5 text-xs font-semibold text-white transition hover:bg-[#1E293B] dark:bg-teal-500 dark:text-[#090D16] dark:hover:bg-teal-400"
+              className="group inline-flex min-h-[38px] items-center justify-center gap-1.5 whitespace-nowrap rounded-lg bg-[#0F172A] px-3.5 py-1.5 text-xs font-semibold text-white transition hover:bg-[#1E293B] dark:bg-teal-500 dark:text-[#090D16] dark:hover:bg-teal-400 sm:min-h-[36px]"
             >
-              <Upload className="h-3.5 w-3.5 transition-transform duration-200 group-hover:scale-110" />
-              Upload CSV
+              <Upload className="h-3.5 w-3.5 shrink-0 transition-transform duration-200 group-hover:scale-110" />
+              <span>Upload CSV</span>
             </TactileButton>
           </div>
         </div>
 
-        {/* Minimalist Underline Navigation with layoutId Sliding Indicator */}
-        <nav className="-mb-px flex space-x-6 overflow-x-auto">
+        {/* Minimalist Underline Navigation with smooth touch scroll & layoutId indicator */}
+        <nav className="no-scrollbar -mx-4 -mb-px flex gap-5 overflow-x-auto whitespace-nowrap px-4 sm:mx-0 sm:gap-6 sm:px-0">
           {TABS.map((tab) => {
             const Icon = tab.icon;
             const isActive = activeTab === tab.id;
@@ -171,7 +215,7 @@ export default function Navbar({
                 key={tab.id}
                 type="button"
                 onClick={() => setActiveTab(tab.id)}
-                className={`group relative inline-flex items-center gap-2 whitespace-nowrap py-3 text-xs font-semibold transition-colors ${
+                className={`group relative inline-flex min-h-[42px] shrink-0 items-center gap-2 whitespace-nowrap py-2.5 text-xs font-semibold transition-colors sm:py-3 ${
                   isActive
                     ? "text-[#0F172A] dark:text-white"
                     : "text-[#64748B] hover:text-[#0F172A] dark:text-slate-400 dark:hover:text-white"

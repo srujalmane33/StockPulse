@@ -344,14 +344,14 @@ export default function ExpensesTab({
           </p>
         </div>
 
-        <div className="flex flex-wrap items-center gap-2">
+        <div className="flex w-full flex-wrap items-center gap-2 lg:w-auto">
           {products.length > 0 && onOpenPoModal && (
-            <div className="flex items-center gap-1.5 rounded-xl border border-[#E2E8F0] bg-white p-1 dark:border-[#1E293B] dark:bg-[#0F172A]">
+            <div className="flex w-full items-center justify-between gap-1.5 rounded-xl border border-[#E2E8F0] bg-white p-1 dark:border-[#1E293B] dark:bg-[#0F172A] sm:w-auto">
               <select
                 value={quickPoKey}
                 onChange={(e) => setQuickPoKey(e.target.value)}
                 aria-label="Select SKU for Purchase Order"
-                className="max-w-[190px] truncate bg-transparent px-2 py-1 text-xs font-medium text-[#0F172A] focus:outline-none dark:text-slate-200"
+                className="min-w-0 flex-1 truncate bg-transparent px-2 py-1 text-xs font-medium text-[#0F172A] focus:outline-none dark:text-slate-200 sm:max-w-[190px]"
               >
                 {products.map((p) => {
                   const k = `${p.store_id || "default"}::${p.product_id}`;
@@ -368,7 +368,7 @@ export default function ExpensesTab({
               </select>
               <TactileButton
                 onClick={handleCreateQuickPo}
-                className="inline-flex items-center gap-1.5 rounded-lg bg-[#0F172A] px-3 py-1.5 text-xs font-semibold text-white transition hover:bg-[#1E293B] dark:bg-teal-500 dark:text-[#090D16] dark:hover:bg-teal-400"
+                className="inline-flex min-h-[34px] shrink-0 items-center gap-1.5 whitespace-nowrap rounded-lg bg-[#0F172A] px-3 py-1.5 text-xs font-semibold text-white transition hover:bg-[#1E293B] dark:bg-teal-500 dark:text-[#090D16] dark:hover:bg-teal-400"
               >
                 <Plus className="h-3.5 w-3.5" />
                 New PO
@@ -379,7 +379,7 @@ export default function ExpensesTab({
           {onGoToPos && (
             <TactileButton
               onClick={onGoToPos}
-              className="inline-flex items-center gap-1.5 rounded-lg border border-[#E2E8F0] bg-white px-3 py-2 text-xs font-medium text-[#0F172A] transition hover:bg-slate-50 dark:border-[#1E293B] dark:bg-[#0F172A] dark:text-slate-200 dark:hover:bg-slate-800"
+              className="inline-flex min-h-[38px] items-center gap-1.5 whitespace-nowrap rounded-lg border border-[#E2E8F0] bg-white px-3 py-1.5 text-xs font-medium text-[#0F172A] transition hover:bg-slate-50 dark:border-[#1E293B] dark:bg-[#0F172A] dark:text-slate-200 dark:hover:bg-slate-800 sm:min-h-[36px]"
             >
               <ShoppingCart className="h-3.5 w-3.5 text-[#0D9488] dark:text-teal-400" />
               New POS Sale
@@ -389,7 +389,7 @@ export default function ExpensesTab({
           <TactileButton
             onClick={handleExportLedgerCsv}
             disabled={filteredEntries.length === 0}
-            className="inline-flex items-center gap-1.5 rounded-lg border border-[#E2E8F0] bg-white px-3 py-2 text-xs font-medium text-[#475569] transition hover:text-[#0F172A] disabled:opacity-40 dark:border-[#1E293B] dark:bg-[#0F172A] dark:text-slate-300 dark:hover:text-white"
+            className="inline-flex min-h-[38px] items-center gap-1.5 whitespace-nowrap rounded-lg border border-[#E2E8F0] bg-white px-3 py-1.5 text-xs font-medium text-[#475569] transition hover:text-[#0F172A] disabled:opacity-40 dark:border-[#1E293B] dark:bg-[#0F172A] dark:text-slate-300 dark:hover:text-white sm:min-h-[36px]"
           >
             <Download className="h-3.5 w-3.5" />
             Export CSV
@@ -398,7 +398,7 @@ export default function ExpensesTab({
           <TactileButton
             onClick={loadLedger}
             disabled={loading}
-            className="inline-flex items-center gap-1.5 rounded-lg border border-[#E2E8F0] bg-white px-3 py-2 text-xs font-medium text-[#475569] transition hover:text-[#0F172A] disabled:opacity-40 dark:border-[#1E293B] dark:bg-[#0F172A] dark:text-slate-300 dark:hover:text-white"
+            className="inline-flex min-h-[38px] items-center gap-1.5 whitespace-nowrap rounded-lg border border-[#E2E8F0] bg-white px-3 py-1.5 text-xs font-medium text-[#475569] transition hover:text-[#0F172A] disabled:opacity-40 dark:border-[#1E293B] dark:bg-[#0F172A] dark:text-slate-300 dark:hover:text-white sm:min-h-[36px]"
           >
             <RefreshCw className={`h-3.5 w-3.5 ${loading ? "animate-spin" : ""}`} />
             Refresh
@@ -413,51 +413,51 @@ export default function ExpensesTab({
       )}
 
       {/* 4-Column Editorial Financial KPI Row */}
-      <BlurFadeUpBlock className="border-y border-[#E2E8F0] bg-white/60 py-5 dark:border-[#1E293B] dark:bg-[#0F172A]/60">
-        <div className="grid grid-cols-1 gap-6 sm:grid-cols-2 lg:grid-cols-4 lg:gap-0 lg:divide-x lg:divide-[#E2E8F0] dark:lg:divide-[#1E293B]">
-          <div className="lg:pr-6">
-            <div className="flex items-center gap-1.5 text-[11px] font-semibold uppercase tracking-[0.14em] text-[#64748B] dark:text-slate-400">
-              <ArrowDownLeft className="h-3.5 w-3.5 text-[#0D9488] dark:text-teal-400" />
-              Total POS Sales
+      <BlurFadeUpBlock className="rounded-xl border border-[#E2E8F0] bg-white/60 px-4 py-4 dark:border-[#1E293B] dark:bg-[#0F172A]/60 sm:rounded-none sm:border-x-0 sm:px-0 sm:py-5">
+        <div className="grid grid-cols-2 gap-4 sm:gap-5 lg:grid-cols-4 lg:gap-0 lg:divide-x lg:divide-[#E2E8F0] dark:lg:divide-[#1E293B]">
+          <div className="min-w-0 lg:pr-6">
+            <div className="flex items-center gap-1.5 text-[10px] font-semibold uppercase tracking-[0.12em] text-[#64748B] dark:text-slate-400 sm:text-[11px] sm:tracking-[0.14em]">
+              <ArrowDownLeft className="h-3.5 w-3.5 shrink-0 text-[#0D9488] dark:text-teal-400" />
+              <span className="truncate">Total POS Sales</span>
             </div>
-            <p className="mt-2 text-3xl font-bold tracking-tight tabular-nums text-[#0D9488] dark:text-teal-400">
+            <p className="mt-1.5 truncate text-xl font-bold tracking-tight tabular-nums text-[#0D9488] dark:text-teal-400 sm:mt-2 sm:text-2xl lg:text-3xl">
               <AnimatedCountUp
                 value={summary.total_sales_revenue}
                 format="currency"
                 decimals={2}
               />
             </p>
-            <p className="mt-1.5 text-xs tabular-nums text-[#64748B] dark:text-slate-400">
+            <p className="mt-1 text-[11px] tabular-nums text-[#64748B] dark:text-slate-400 sm:mt-1.5 sm:text-xs">
               {formatNumber(summary.sales_count)} checkout orders ·{" "}
               {formatNumber(summary.total_sales_units)} units sold
             </p>
           </div>
 
-          <div className="lg:px-6">
-            <div className="flex items-center gap-1.5 text-[11px] font-semibold uppercase tracking-[0.14em] text-[#64748B] dark:text-slate-400">
-              <ArrowUpRight className="h-3.5 w-3.5 text-[#0F172A] dark:text-amber-400" />
-              Total Purchase Orders
+          <div className="min-w-0 lg:px-6">
+            <div className="flex items-center gap-1.5 text-[10px] font-semibold uppercase tracking-[0.12em] text-[#64748B] dark:text-slate-400 sm:text-[11px] sm:tracking-[0.14em]">
+              <ArrowUpRight className="h-3.5 w-3.5 shrink-0 text-[#0F172A] dark:text-amber-400" />
+              <span className="truncate">Total Purchase Orders</span>
             </div>
-            <p className="mt-2 text-3xl font-bold tracking-tight tabular-nums text-[#0F172A] dark:text-white">
+            <p className="mt-1.5 truncate text-xl font-bold tracking-tight tabular-nums text-[#0F172A] dark:text-white sm:mt-2 sm:text-2xl lg:text-3xl">
               <AnimatedCountUp
                 value={summary.total_po_spend}
                 format="currency"
                 decimals={2}
               />
             </p>
-            <p className="mt-1.5 text-xs tabular-nums text-[#64748B] dark:text-slate-400">
+            <p className="mt-1 text-[11px] tabular-nums text-[#64748B] dark:text-slate-400 sm:mt-1.5 sm:text-xs">
               {formatNumber(summary.po_count)} POs ({summary.received_po_count} received ·{" "}
               {summary.ordered_po_count} pending) · {formatNumber(summary.total_po_units)} units
             </p>
           </div>
 
-          <div className="lg:px-6">
-            <div className="flex items-center gap-1.5 text-[11px] font-semibold uppercase tracking-[0.14em] text-[#64748B] dark:text-slate-400">
-              <TrendingUp className="h-3.5 w-3.5 text-[#0D9488] dark:text-teal-400" />
-              Net Cash Flow (Sales − PO)
+          <div className="min-w-0 lg:px-6">
+            <div className="flex items-center gap-1.5 text-[10px] font-semibold uppercase tracking-[0.12em] text-[#64748B] dark:text-slate-400 sm:text-[11px] sm:tracking-[0.14em]">
+              <TrendingUp className="h-3.5 w-3.5 shrink-0 text-[#0D9488] dark:text-teal-400" />
+              <span className="truncate">Net Cash Flow</span>
             </div>
             <p
-              className={`mt-2 text-3xl font-bold tracking-tight tabular-nums ${
+              className={`mt-1.5 truncate text-xl font-bold tracking-tight tabular-nums sm:mt-2 sm:text-2xl lg:text-3xl ${
                 netPositive
                   ? "text-[#0F172A] dark:text-white"
                   : "text-[#E11D48] dark:text-rose-400"
@@ -470,25 +470,25 @@ export default function ExpensesTab({
                 decimals={2}
               />
             </p>
-            <p className="mt-1.5 text-xs tabular-nums text-[#64748B] dark:text-slate-400">
+            <p className="mt-1 text-[11px] tabular-nums text-[#64748B] dark:text-slate-400 sm:mt-1.5 sm:text-xs">
               Avg POS ticket {formatCurrency(summary.avg_sale_value)} · PO/Sales{" "}
               {summary.po_to_sales_ratio_pct}%
             </p>
           </div>
 
-          <div className="lg:pl-6">
-            <div className="flex items-center gap-1.5 text-[11px] font-semibold uppercase tracking-[0.14em] text-[#64748B] dark:text-slate-400">
-              <ShoppingBag className="h-3.5 w-3.5 text-[#64748B] dark:text-slate-400" />
-              Dataset CSV Sales History
+          <div className="min-w-0 lg:pl-6">
+            <div className="flex items-center gap-1.5 text-[10px] font-semibold uppercase tracking-[0.12em] text-[#64748B] dark:text-slate-400 sm:text-[11px] sm:tracking-[0.14em]">
+              <ShoppingBag className="h-3.5 w-3.5 shrink-0 text-[#64748B] dark:text-slate-400" />
+              <span className="truncate">Dataset CSV History</span>
             </div>
-            <p className="mt-2 text-3xl font-bold tracking-tight tabular-nums text-[#0F172A] dark:text-white">
+            <p className="mt-1.5 truncate text-xl font-bold tracking-tight tabular-nums text-[#0F172A] dark:text-white sm:mt-2 sm:text-2xl lg:text-3xl">
               <AnimatedCountUp
                 value={summary.historical_csv_revenue}
                 format="currency"
                 decimals={2}
               />
             </p>
-            <p className="mt-1.5 text-xs tabular-nums text-[#64748B] dark:text-slate-400">
+            <p className="mt-1 text-[11px] tabular-nums text-[#64748B] dark:text-slate-400 sm:mt-1.5 sm:text-xs">
               {formatNumber(summary.historical_csv_units)} CSV units · Est. COGS{" "}
               {formatCurrency(summary.historical_csv_cogs)}
             </p>
@@ -550,14 +550,14 @@ export default function ExpensesTab({
                   </p>
                 </div>
               ) : (
-                <div className="h-64 w-full">
+                <div className="h-[240px] w-full sm:h-64">
                   <ResponsiveContainer width="100%" height="100%">
                     <BarChart
                       data={timeline.map((d) => ({
                         ...d,
                         label: formatShortDate(d.date),
                       }))}
-                      margin={{ top: 8, right: 12, left: 0, bottom: 0 }}
+                      margin={{ top: 8, right: 8, left: -16, bottom: 0 }}
                     >
                       <CartesianGrid
                         strokeDasharray="3 3"
@@ -601,11 +601,11 @@ export default function ExpensesTab({
                 No store activity yet.
               </div>
             ) : (
-              <div className="h-64 w-full">
+              <div className="h-[240px] w-full sm:h-64">
                 <ResponsiveContainer width="100%" height="100%">
                   <BarChart
                     data={byStore}
-                    margin={{ top: 8, right: 12, left: 0, bottom: 0 }}
+                    margin={{ top: 8, right: 8, left: -16, bottom: 0 }}
                   >
                     <CartesianGrid
                       strokeDasharray="3 3"
@@ -772,8 +772,8 @@ export default function ExpensesTab({
       {/* Unified Sales & Purchase Orders Ledger Table */}
       <BlurFadeUpBlock>
         <SpotlightSurface hoverLift={false} className="overflow-hidden">
-          <div className="flex flex-wrap items-center justify-between gap-3 border-b border-[#E2E8F0] px-6 py-4 dark:border-[#1E293B]">
-            <div className="flex flex-wrap items-center gap-2">
+          <div className="flex flex-col gap-3 border-b border-[#E2E8F0] px-4 py-4 dark:border-[#1E293B] sm:px-6 lg:flex-row lg:items-center lg:justify-between">
+            <div className="no-scrollbar flex items-center gap-2 overflow-x-auto pb-1 lg:flex-wrap lg:pb-0">
               {[
                 {
                   id: "ALL",
@@ -802,7 +802,7 @@ export default function ExpensesTab({
                     key={tab.id}
                     type="button"
                     onClick={() => setLedgerFilter(tab.id)}
-                    className={`inline-flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-semibold transition ${
+                    className={`inline-flex min-h-[34px] shrink-0 items-center gap-1.5 whitespace-nowrap rounded-lg px-3 py-1.5 text-xs font-semibold transition ${
                       active
                         ? "bg-[#0F172A] text-white dark:bg-teal-500 dark:text-[#090D16]"
                         : "border border-[#E2E8F0] bg-[#F8FAFC] text-[#475569] hover:text-[#0F172A] dark:border-[#1E293B] dark:bg-[#090D16] dark:text-slate-300 dark:hover:text-white"
@@ -827,7 +827,7 @@ export default function ExpensesTab({
                   value={poStatusFilter}
                   onChange={(e) => setPoStatusFilter(e.target.value)}
                   aria-label="Filter PO status"
-                  className="rounded-lg border border-[#E2E8F0] bg-white px-2.5 py-1.5 text-xs font-medium text-[#475569] focus:outline-none dark:border-[#1E293B] dark:bg-[#090D16] dark:text-slate-300"
+                  className="min-h-[34px] shrink-0 rounded-lg border border-[#E2E8F0] bg-white px-2.5 py-1.5 text-xs font-medium text-[#475569] focus:outline-none dark:border-[#1E293B] dark:bg-[#090D16] dark:text-slate-300"
                 >
                   <option value="ALL">All PO Statuses</option>
                   <option value="ORDERED">Ordered (Pending)</option>
@@ -836,14 +836,14 @@ export default function ExpensesTab({
               )}
             </div>
 
-            <div className="relative">
+            <div className="relative w-full lg:w-auto">
               <Search className="pointer-events-none absolute left-3 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-[#94A3B8] dark:text-slate-500" />
               <input
                 type="text"
                 value={searchQuery}
                 onChange={(e) => setSearchQuery(e.target.value)}
                 placeholder="Search PO #, SKU, supplier..."
-                className="w-60 rounded-lg border border-[#E2E8F0] bg-[#F8FAFC] py-1.5 pl-8 pr-3 text-xs text-[#0F172A] transition focus:border-[#0F172A] focus:bg-white focus:outline-none dark:border-[#1E293B] dark:bg-[#090D16] dark:text-white dark:focus:border-teal-400"
+                className="min-h-[38px] w-full rounded-lg border border-[#E2E8F0] bg-[#F8FAFC] py-1.5 pl-8 pr-3 text-xs text-[#0F172A] transition focus:border-[#0F172A] focus:bg-white focus:outline-none dark:border-[#1E293B] dark:bg-[#090D16] dark:text-white dark:focus:border-teal-400 sm:min-h-0 lg:w-60"
               />
             </div>
           </div>
@@ -859,50 +859,22 @@ export default function ExpensesTab({
                 No SKU sales or purchase order records match your search.
               </p>
             ) : (
-              <div className="overflow-x-auto">
-                <table className="min-w-full divide-y divide-[#E2E8F0] text-left text-xs dark:divide-[#1E293B]">
-                  <thead className="bg-[#F8FAFC] text-[10px] font-semibold uppercase tracking-[0.12em] text-[#64748B] dark:bg-[#090D16] dark:text-slate-400">
-                    <tr>
-                      <th className="px-6 py-3">SKU / Product</th>
-                      <th className="px-4 py-3">Store</th>
-                      <th className="px-4 py-3 text-right">POS Units Sold</th>
-                      <th className="px-4 py-3 text-right">POS Sales Rev</th>
-                      <th className="px-4 py-3 text-right">PO Units Ordered</th>
-                      <th className="px-4 py-3 text-right">PO Spend</th>
-                      <th className="px-6 py-3 text-right">Net Contribution</th>
-                    </tr>
-                  </thead>
-                  <tbody className="divide-y divide-[#E2E8F0] dark:divide-[#1E293B]">
-                    {filteredSkuRows.map((row) => (
-                      <tr
-                        key={row.key}
-                        className="transition-colors hover:bg-slate-50/70 dark:hover:bg-slate-800/40"
-                      >
-                        <td className="px-6 py-3.5">
-                          <p className="font-semibold text-[#0F172A] dark:text-white">
+              <>
+                {/* Mobile SKU Breakdown Cards (< md) */}
+                <div className="block divide-y divide-[#E2E8F0] dark:divide-[#1E293B] md:hidden">
+                  {filteredSkuRows.map((row) => (
+                    <div key={`mob-sku-${row.key}`} className="space-y-2.5 p-4 text-xs">
+                      <div className="flex items-start justify-between gap-2">
+                        <div className="min-w-0">
+                          <p className="truncate font-semibold text-[#0F172A] dark:text-white">
                             {row.product_name}
                           </p>
-                          <p className="text-[11px] font-mono text-[#64748B] dark:text-slate-400">
-                            {row.product_id}
+                          <p className="mt-0.5 text-[11px] text-[#64748B] dark:text-slate-400">
+                            <span className="font-mono">{row.product_id}</span> · {row.store_name}
                           </p>
-                        </td>
-                        <td className="px-4 py-3.5 text-[#475569] dark:text-slate-300">
-                          {row.store_name}
-                        </td>
-                        <td className="px-4 py-3.5 text-right tabular-nums text-[#0F172A] dark:text-slate-200">
-                          {formatNumber(row.sales_units)}
-                        </td>
-                        <td className="px-4 py-3.5 text-right font-semibold tabular-nums text-[#0D9488] dark:text-teal-400">
-                          {formatCurrency(row.sales_revenue)}
-                        </td>
-                        <td className="px-4 py-3.5 text-right tabular-nums text-[#0F172A] dark:text-slate-200">
-                          {formatNumber(row.po_units)}
-                        </td>
-                        <td className="px-4 py-3.5 text-right font-semibold tabular-nums text-[#0F172A] dark:text-white">
-                          {formatCurrency(row.po_spend)}
-                        </td>
-                        <td
-                          className={`px-6 py-3.5 text-right font-bold tabular-nums ${
+                        </div>
+                        <span
+                          className={`shrink-0 font-bold tabular-nums ${
                             row.net_contribution >= 0
                               ? "text-[#0D9488] dark:text-teal-400"
                               : "text-[#E11D48] dark:text-rose-400"
@@ -910,12 +882,89 @@ export default function ExpensesTab({
                         >
                           {row.net_contribution >= 0 ? "+" : "-"}
                           {formatCurrency(Math.abs(row.net_contribution))}
-                        </td>
+                        </span>
+                      </div>
+                      <div className="grid grid-cols-2 gap-2.5 rounded-xl border border-[#E2E8F0] bg-[#F8FAFC] p-3 tabular-nums dark:border-[#1E293B] dark:bg-[#090D16]">
+                        <div>
+                          <span className="text-[10px] uppercase text-[#64748B] dark:text-slate-400">
+                            POS Sales
+                          </span>
+                          <p className="font-semibold text-[#0D9488] dark:text-teal-400">
+                            {formatCurrency(row.sales_revenue)} ({formatNumber(row.sales_units)} u)
+                          </p>
+                        </div>
+                        <div>
+                          <span className="text-[10px] uppercase text-[#64748B] dark:text-slate-400">
+                            PO Spend
+                          </span>
+                          <p className="font-semibold text-[#0F172A] dark:text-white">
+                            {formatCurrency(row.po_spend)} ({formatNumber(row.po_units)} u)
+                          </p>
+                        </div>
+                      </div>
+                    </div>
+                  ))}
+                </div>
+
+                {/* Desktop SKU Breakdown Table (>= md) */}
+                <div className="hidden overflow-x-auto md:block">
+                  <table className="min-w-full divide-y divide-[#E2E8F0] text-left text-xs dark:divide-[#1E293B]">
+                    <thead className="bg-[#F8FAFC] text-[10px] font-semibold uppercase tracking-[0.12em] text-[#64748B] dark:bg-[#090D16] dark:text-slate-400">
+                      <tr>
+                        <th className="px-6 py-3">SKU / Product</th>
+                        <th className="px-4 py-3">Store</th>
+                        <th className="px-4 py-3 text-right">POS Units Sold</th>
+                        <th className="px-4 py-3 text-right">POS Sales Rev</th>
+                        <th className="px-4 py-3 text-right">PO Units Ordered</th>
+                        <th className="px-4 py-3 text-right">PO Spend</th>
+                        <th className="px-6 py-3 text-right">Net Contribution</th>
                       </tr>
-                    ))}
-                  </tbody>
-                </table>
-              </div>
+                    </thead>
+                    <tbody className="divide-y divide-[#E2E8F0] dark:divide-[#1E293B]">
+                      {filteredSkuRows.map((row) => (
+                        <tr
+                          key={row.key}
+                          className="transition-colors hover:bg-slate-50/70 dark:hover:bg-slate-800/40"
+                        >
+                          <td className="px-6 py-3.5">
+                            <p className="font-semibold text-[#0F172A] dark:text-white">
+                              {row.product_name}
+                            </p>
+                            <p className="text-[11px] font-mono text-[#64748B] dark:text-slate-400">
+                              {row.product_id}
+                            </p>
+                          </td>
+                          <td className="px-4 py-3.5 text-[#475569] dark:text-slate-300">
+                            {row.store_name}
+                          </td>
+                          <td className="px-4 py-3.5 text-right tabular-nums text-[#0F172A] dark:text-slate-200">
+                            {formatNumber(row.sales_units)}
+                          </td>
+                          <td className="px-4 py-3.5 text-right font-semibold tabular-nums text-[#0D9488] dark:text-teal-400">
+                            {formatCurrency(row.sales_revenue)}
+                          </td>
+                          <td className="px-4 py-3.5 text-right tabular-nums text-[#0F172A] dark:text-slate-200">
+                            {formatNumber(row.po_units)}
+                          </td>
+                          <td className="px-4 py-3.5 text-right font-semibold tabular-nums text-[#0F172A] dark:text-white">
+                            {formatCurrency(row.po_spend)}
+                          </td>
+                          <td
+                            className={`px-6 py-3.5 text-right font-bold tabular-nums ${
+                              row.net_contribution >= 0
+                                ? "text-[#0D9488] dark:text-teal-400"
+                                : "text-[#E11D48] dark:text-rose-400"
+                            }`}
+                          >
+                            {row.net_contribution >= 0 ? "+" : "-"}
+                            {formatCurrency(Math.abs(row.net_contribution))}
+                          </td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
+              </>
             )
           ) : filteredEntries.length === 0 ? (
             <div className="p-10 text-center">
@@ -928,126 +977,215 @@ export default function ExpensesTab({
               </p>
             </div>
           ) : (
-            <div className="overflow-x-auto">
-              <table className="min-w-full divide-y divide-[#E2E8F0] text-left text-xs dark:divide-[#1E293B]">
-                <thead className="bg-[#F8FAFC] text-[10px] font-semibold uppercase tracking-[0.12em] text-[#64748B] dark:bg-[#090D16] dark:text-slate-400">
-                  <tr>
-                    <th className="px-6 py-3">Date &amp; Time</th>
-                    <th className="px-4 py-3">Type</th>
-                    <th className="px-4 py-3">Reference</th>
-                    <th className="px-4 py-3">Product &amp; Store</th>
-                    <th className="px-4 py-3 text-right">Qty</th>
-                    <th className="px-4 py-3 text-right">Unit Price/Cost</th>
-                    <th className="px-4 py-3 text-right">Total</th>
-                    <th className="px-4 py-3">Status &amp; Details</th>
-                    <th className="px-6 py-3 text-right">Action</th>
-                  </tr>
-                </thead>
-                <tbody className="divide-y divide-[#E2E8F0] dark:divide-[#1E293B]">
-                  <AnimatePresence initial={false}>
-                    {filteredEntries.map((entry) => {
-                      const isSale = entry.type === "SALE";
-                      const isReceiving =
-                        receivingPoId && receivingPoId === entry.ref;
-                      return (
-                        <motion.tr
-                          key={entry.id}
-                          initial={{ opacity: 0 }}
-                          animate={{ opacity: 1 }}
-                          exit={{ opacity: 0 }}
-                          className="transition-colors hover:bg-slate-50/70 dark:hover:bg-slate-800/40"
-                        >
-                          <td className="whitespace-nowrap px-6 py-3.5 tabular-nums text-[#64748B] dark:text-slate-400">
-                            {formatDateTime(entry.date)}
-                          </td>
-                          <td className="whitespace-nowrap px-4 py-3.5">
-                            {isSale ? (
-                              <span className="inline-flex items-center gap-1 rounded-full bg-teal-50 px-2.5 py-0.5 text-[10px] font-semibold text-[#0D9488] ring-1 ring-teal-200 dark:bg-teal-500/15 dark:text-teal-300 dark:ring-teal-500/30">
-                                <ArrowDownLeft className="h-3 w-3" />
-                                POS SALE
-                              </span>
-                            ) : (
-                              <span className="inline-flex items-center gap-1 rounded-full bg-slate-100 px-2.5 py-0.5 text-[10px] font-semibold text-[#0F172A] ring-1 ring-slate-300 dark:bg-amber-500/15 dark:text-amber-300 dark:ring-amber-500/30">
-                                <ArrowUpRight className="h-3 w-3" />
-                                PURCHASE ORDER
-                              </span>
-                            )}
-                          </td>
-                          <td className="whitespace-nowrap px-4 py-3.5 font-mono font-semibold text-[#0F172A] dark:text-white">
+            <>
+              {/* Mobile Ledger Cards (< md) */}
+              <div className="block divide-y divide-[#E2E8F0] dark:divide-[#1E293B] md:hidden">
+                {filteredEntries.map((entry) => {
+                  const isSale = entry.type === "SALE";
+                  const isReceiving =
+                    receivingPoId && receivingPoId === entry.ref;
+                  return (
+                    <div
+                      key={`mob-${entry.id}`}
+                      className="space-y-2.5 p-4 text-xs"
+                    >
+                      <div className="flex items-start justify-between gap-2">
+                        <div className="flex flex-wrap items-center gap-1.5">
+                          {isSale ? (
+                            <span className="inline-flex items-center gap-1 rounded-full bg-teal-50 px-2 py-0.5 text-[10px] font-semibold text-[#0D9488] ring-1 ring-teal-200 dark:bg-teal-500/15 dark:text-teal-300 dark:ring-teal-500/30">
+                              <ArrowDownLeft className="h-3 w-3" />
+                              POS SALE
+                            </span>
+                          ) : (
+                            <span className="inline-flex items-center gap-1 rounded-full bg-slate-100 px-2 py-0.5 text-[10px] font-semibold text-[#0F172A] ring-1 ring-slate-300 dark:bg-amber-500/15 dark:text-amber-300 dark:ring-amber-500/30">
+                              <ArrowUpRight className="h-3 w-3" />
+                              PO
+                            </span>
+                          )}
+                          <span className="font-mono font-semibold text-[#0F172A] dark:text-white">
                             {entry.ref}
-                          </td>
-                          <td className="px-4 py-3.5">
-                            <p className="font-semibold text-[#0F172A] dark:text-white">
-                              {entry.product_name}
-                            </p>
-                            <p className="text-[11px] text-[#64748B] dark:text-slate-400">
-                              {entry.product_id} · {entry.store_name}
-                            </p>
-                          </td>
-                          <td className="whitespace-nowrap px-4 py-3.5 text-right font-medium tabular-nums text-[#0F172A] dark:text-slate-200">
-                            {formatNumber(entry.qty)} units
-                          </td>
-                          <td className="whitespace-nowrap px-4 py-3.5 text-right tabular-nums text-[#64748B] dark:text-slate-400">
-                            {formatCurrency(entry.unit_price)}
-                          </td>
-                          <td
-                            className={`whitespace-nowrap px-4 py-3.5 text-right font-bold tabular-nums ${
-                              isSale
-                                ? "text-[#0D9488] dark:text-teal-400"
-                                : "text-[#E11D48] dark:text-rose-400"
-                            }`}
+                          </span>
+                        </div>
+                        <span
+                          className={`shrink-0 text-sm font-bold tabular-nums ${
+                            isSale
+                              ? "text-[#0D9488] dark:text-teal-400"
+                              : "text-[#E11D48] dark:text-rose-400"
+                          }`}
+                        >
+                          {isSale ? "+" : "-"}
+                          {formatCurrency(entry.amount)}
+                        </span>
+                      </div>
+
+                      <div>
+                        <p className="font-semibold text-[#0F172A] dark:text-white">
+                          {entry.product_name}
+                        </p>
+                        <p className="mt-0.5 text-[11px] text-[#64748B] dark:text-slate-400">
+                          {entry.product_id} · {entry.store_name} · {formatDateTime(entry.date)}
+                        </p>
+                      </div>
+
+                      <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-[#E2E8F0] bg-[#F8FAFC] px-3 py-2 tabular-nums dark:border-[#1E293B] dark:bg-[#090D16]">
+                        <span className="text-[#475569] dark:text-slate-300">
+                          <strong className="text-[#0F172A] dark:text-white">
+                            {formatNumber(entry.qty)} u
+                          </strong>{" "}
+                          @ {formatCurrency(entry.unit_price)}
+                        </span>
+                        <span
+                          className={`inline-flex items-center rounded-full px-2 py-0.5 text-[10px] font-semibold ${
+                            isSale || entry.status === "RECEIVED"
+                              ? "bg-emerald-50 text-emerald-700 ring-1 ring-emerald-200 dark:bg-emerald-500/15 dark:text-emerald-300 dark:ring-emerald-500/30"
+                              : "bg-amber-50 text-amber-700 ring-1 ring-amber-200 dark:bg-amber-500/15 dark:text-amber-300 dark:ring-amber-500/30"
+                          }`}
+                        >
+                          {entry.status}
+                        </span>
+                      </div>
+
+                      {!isSale && entry.status === "ORDERED" && onReceivePo && (
+                        <TactileButton
+                          onClick={() => onReceivePo(entry.ref)}
+                          disabled={Boolean(receivingPoId)}
+                          className="inline-flex min-h-[38px] w-full items-center justify-center gap-1.5 rounded-lg border border-teal-200 bg-teal-50 px-3 py-1.5 text-xs font-semibold text-[#0D9488] transition hover:bg-teal-100 disabled:opacity-50 dark:border-teal-500/30 dark:bg-teal-500/15 dark:text-teal-300 dark:hover:bg-teal-500/25"
+                        >
+                          {isReceiving ? (
+                            <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                          ) : (
+                            <PackageCheck className="h-3.5 w-3.5" />
+                          )}
+                          Mark Received &amp; Add to Stock
+                        </TactileButton>
+                      )}
+                    </div>
+                  );
+                })}
+              </div>
+
+              {/* Desktop Ledger Table (>= md) */}
+              <div className="hidden overflow-x-auto md:block">
+                <table className="min-w-full divide-y divide-[#E2E8F0] text-left text-xs dark:divide-[#1E293B]">
+                  <thead className="bg-[#F8FAFC] text-[10px] font-semibold uppercase tracking-[0.12em] text-[#64748B] dark:bg-[#090D16] dark:text-slate-400">
+                    <tr>
+                      <th className="px-6 py-3">Date &amp; Time</th>
+                      <th className="px-4 py-3">Type</th>
+                      <th className="px-4 py-3">Reference</th>
+                      <th className="px-4 py-3">Product &amp; Store</th>
+                      <th className="px-4 py-3 text-right">Qty</th>
+                      <th className="px-4 py-3 text-right">Unit Price/Cost</th>
+                      <th className="px-4 py-3 text-right">Total</th>
+                      <th className="px-4 py-3">Status &amp; Details</th>
+                      <th className="px-6 py-3 text-right">Action</th>
+                    </tr>
+                  </thead>
+                  <tbody className="divide-y divide-[#E2E8F0] dark:divide-[#1E293B]">
+                    <AnimatePresence initial={false}>
+                      {filteredEntries.map((entry) => {
+                        const isSale = entry.type === "SALE";
+                        const isReceiving =
+                          receivingPoId && receivingPoId === entry.ref;
+                        return (
+                          <motion.tr
+                            key={entry.id}
+                            initial={{ opacity: 0 }}
+                            animate={{ opacity: 1 }}
+                            exit={{ opacity: 0 }}
+                            className="transition-colors hover:bg-slate-50/70 dark:hover:bg-slate-800/40"
                           >
-                            {isSale ? "+" : "-"}
-                            {formatCurrency(entry.amount)}
-                          </td>
-                          <td className="px-4 py-3.5">
-                            <div className="flex flex-col gap-0.5">
-                              <span
-                                className={`inline-flex w-fit items-center gap-1 rounded-full px-2 py-0.5 text-[10px] font-semibold ${
-                                  isSale || entry.status === "RECEIVED"
-                                    ? "bg-emerald-50 text-emerald-700 ring-1 ring-emerald-200 dark:bg-emerald-500/15 dark:text-emerald-300 dark:ring-emerald-500/30"
-                                    : "bg-amber-50 text-amber-700 ring-1 ring-amber-200 dark:bg-amber-500/15 dark:text-amber-300 dark:ring-amber-500/30"
-                                }`}
-                              >
-                                {entry.status}
-                              </span>
-                              <span className="text-[11px] text-[#64748B] dark:text-slate-400">
-                                {entry.meta}
-                              </span>
-                            </div>
-                          </td>
-                          <td className="whitespace-nowrap px-6 py-3.5 text-right">
-                            {!isSale && entry.status === "ORDERED" && onReceivePo ? (
-                              <TactileButton
-                                onClick={() => onReceivePo(entry.ref)}
-                                disabled={Boolean(receivingPoId)}
-                                className="inline-flex items-center gap-1 rounded-lg border border-teal-200 bg-teal-50 px-2.5 py-1 text-[11px] font-semibold text-[#0D9488] transition hover:bg-teal-100 disabled:opacity-50 dark:border-teal-500/30 dark:bg-teal-500/15 dark:text-teal-300 dark:hover:bg-teal-500/25"
-                              >
-                                {isReceiving ? (
-                                  <Loader2 className="h-3 w-3 animate-spin" />
-                                ) : (
-                                  <PackageCheck className="h-3 w-3" />
-                                )}
-                                Mark Received
-                              </TactileButton>
-                            ) : !isSale && entry.status === "RECEIVED" ? (
-                              <span className="inline-flex items-center gap-1 text-[11px] font-medium text-[#64748B] dark:text-slate-400">
-                                <CheckCircle2 className="h-3.5 w-3.5 text-[#0D9488] dark:text-teal-400" />
-                                Stocked
-                              </span>
-                            ) : (
-                              <span className="text-[11px] text-[#94A3B8] dark:text-slate-500">
-                                Settled
-                              </span>
-                            )}
-                          </td>
-                        </motion.tr>
-                      );
-                    })}
-                  </AnimatePresence>
-                </tbody>
-              </table>
-            </div>
+                            <td className="whitespace-nowrap px-6 py-3.5 tabular-nums text-[#64748B] dark:text-slate-400">
+                              {formatDateTime(entry.date)}
+                            </td>
+                            <td className="whitespace-nowrap px-4 py-3.5">
+                              {isSale ? (
+                                <span className="inline-flex items-center gap-1 rounded-full bg-teal-50 px-2.5 py-0.5 text-[10px] font-semibold text-[#0D9488] ring-1 ring-teal-200 dark:bg-teal-500/15 dark:text-teal-300 dark:ring-teal-500/30">
+                                  <ArrowDownLeft className="h-3 w-3" />
+                                  POS SALE
+                                </span>
+                              ) : (
+                                <span className="inline-flex items-center gap-1 rounded-full bg-slate-100 px-2.5 py-0.5 text-[10px] font-semibold text-[#0F172A] ring-1 ring-slate-300 dark:bg-amber-500/15 dark:text-amber-300 dark:ring-amber-500/30">
+                                  <ArrowUpRight className="h-3 w-3" />
+                                  PURCHASE ORDER
+                                </span>
+                              )}
+                            </td>
+                            <td className="whitespace-nowrap px-4 py-3.5 font-mono font-semibold text-[#0F172A] dark:text-white">
+                              {entry.ref}
+                            </td>
+                            <td className="px-4 py-3.5">
+                              <p className="font-semibold text-[#0F172A] dark:text-white">
+                                {entry.product_name}
+                              </p>
+                              <p className="text-[11px] text-[#64748B] dark:text-slate-400">
+                                {entry.product_id} · {entry.store_name}
+                              </p>
+                            </td>
+                            <td className="whitespace-nowrap px-4 py-3.5 text-right font-medium tabular-nums text-[#0F172A] dark:text-slate-200">
+                              {formatNumber(entry.qty)} units
+                            </td>
+                            <td className="whitespace-nowrap px-4 py-3.5 text-right tabular-nums text-[#64748B] dark:text-slate-400">
+                              {formatCurrency(entry.unit_price)}
+                            </td>
+                            <td
+                              className={`whitespace-nowrap px-4 py-3.5 text-right font-bold tabular-nums ${
+                                isSale
+                                  ? "text-[#0D9488] dark:text-teal-400"
+                                  : "text-[#E11D48] dark:text-rose-400"
+                              }`}
+                            >
+                              {isSale ? "+" : "-"}
+                              {formatCurrency(entry.amount)}
+                            </td>
+                            <td className="px-4 py-3.5">
+                              <div className="flex flex-col gap-0.5">
+                                <span
+                                  className={`inline-flex w-fit items-center gap-1 rounded-full px-2 py-0.5 text-[10px] font-semibold ${
+                                    isSale || entry.status === "RECEIVED"
+                                      ? "bg-emerald-50 text-emerald-700 ring-1 ring-emerald-200 dark:bg-emerald-500/15 dark:text-emerald-300 dark:ring-emerald-500/30"
+                                      : "bg-amber-50 text-amber-700 ring-1 ring-amber-200 dark:bg-amber-500/15 dark:text-amber-300 dark:ring-amber-500/30"
+                                  }`}
+                                >
+                                  {entry.status}
+                                </span>
+                                <span className="text-[11px] text-[#64748B] dark:text-slate-400">
+                                  {entry.meta}
+                                </span>
+                              </div>
+                            </td>
+                            <td className="whitespace-nowrap px-6 py-3.5 text-right">
+                              {!isSale && entry.status === "ORDERED" && onReceivePo ? (
+                                <TactileButton
+                                  onClick={() => onReceivePo(entry.ref)}
+                                  disabled={Boolean(receivingPoId)}
+                                  className="inline-flex items-center gap-1 rounded-lg border border-teal-200 bg-teal-50 px-2.5 py-1 text-[11px] font-semibold text-[#0D9488] transition hover:bg-teal-100 disabled:opacity-50 dark:border-teal-500/30 dark:bg-teal-500/15 dark:text-teal-300 dark:hover:bg-teal-500/25"
+                                >
+                                  {isReceiving ? (
+                                    <Loader2 className="h-3 w-3 animate-spin" />
+                                  ) : (
+                                    <PackageCheck className="h-3 w-3" />
+                                  )}
+                                  Mark Received
+                                </TactileButton>
+                              ) : !isSale && entry.status === "RECEIVED" ? (
+                                <span className="inline-flex items-center gap-1 text-[11px] font-medium text-[#64748B] dark:text-slate-400">
+                                  <CheckCircle2 className="h-3.5 w-3.5 text-[#0D9488] dark:text-teal-400" />
+                                  Stocked
+                                </span>
+                              ) : (
+                                <span className="text-[11px] text-[#94A3B8] dark:text-slate-500">
+                                  Settled
+                                </span>
+                              )}
+                            </td>
+                          </motion.tr>
+                        );
+                      })}
+                    </AnimatePresence>
+                  </tbody>
+                </table>
+              </div>
+            </>
           )}
         </SpotlightSurface>
       </BlurFadeUpBlock>

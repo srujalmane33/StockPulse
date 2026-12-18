@@ -640,7 +640,7 @@ function AppShell() {
   const showStoreBadge = activeStoreId === "ALL" || stores.length > 1;
 
   return (
-    <div className="min-h-screen bg-[#F8FAFC] text-[#0F172A] transition-colors duration-200 dark:bg-[#090D16] dark:text-[#F8FAFC]">
+    <div className="min-h-screen overflow-x-hidden bg-[#F8FAFC] text-[#0F172A] transition-colors duration-200 dark:bg-[#090D16] dark:text-[#F8FAFC]">
       <Navbar
         activeTab={activeTab}
         setActiveTab={setActiveTab}
@@ -662,7 +662,7 @@ function AppShell() {
             animate={{ opacity: 1, x: 0, y: 0 }}
             exit={{ opacity: 0, x: -20, y: 10 }}
             transition={{ duration: 0.24, ease: EDITORIAL_EASE }}
-            className="fixed bottom-5 left-5 z-50 max-w-md"
+            className="fixed bottom-4 left-4 right-4 z-50 sm:bottom-5 sm:left-5 sm:right-auto sm:max-w-md"
           >
             <div
               className={`flex items-start gap-3 rounded-xl border bg-white/95 px-4 py-3 shadow-lg backdrop-blur-md dark:bg-[#0F172A]/95 ${
@@ -697,20 +697,20 @@ function AppShell() {
             animate={{ opacity: 1, scale: 1 }}
             exit={{ opacity: 0, scale: 0.9 }}
             transition={{ duration: 0.2, ease: EDITORIAL_EASE }}
-            className="fixed bottom-5 right-5 z-40"
+            className="fixed bottom-4 right-4 z-40 sm:bottom-5 sm:right-5"
           >
             <TactileButton
               onClick={() => setCopilotOpen(true)}
-              className="inline-flex items-center gap-2 rounded-full border border-[#E2E8F0] bg-[#0F172A] px-4 py-2.5 text-xs font-semibold text-white shadow-lg transition hover:bg-[#1E293B] dark:border-[#1E293B] dark:bg-teal-500 dark:text-[#090D16] dark:hover:bg-teal-400"
+              className="inline-flex min-h-[40px] items-center gap-1.5 rounded-full border border-[#E2E8F0] bg-[#0F172A] px-3.5 py-2 text-xs font-semibold text-white shadow-lg transition hover:bg-[#1E293B] dark:border-[#1E293B] dark:bg-teal-500 dark:text-[#090D16] dark:hover:bg-teal-400 sm:gap-2 sm:px-4 sm:py-2.5"
             >
               <Bot className="h-4 w-4 text-[#0D9488] dark:text-[#090D16]" />
-              Ask AI Copilot
+              <span>Ask AI Copilot</span>
             </TactileButton>
           </motion.div>
         )}
       </AnimatePresence>
 
-      <main className="mx-auto max-w-7xl px-4 py-6 sm:px-6 lg:px-8">
+      <main className="mx-auto max-w-7xl px-4 pt-5 pb-24 sm:px-6 sm:py-6 sm:pb-12 lg:px-8">
         {stores.length > 0 && (
           <StoreSwitcherBar
             stores={stores}
