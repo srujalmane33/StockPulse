@@ -35,6 +35,7 @@ import AddProductTab from "./components/AddProductTab";
 import SkeletonDashboard, {
   MlPipelineProgressBanner,
 } from "./components/SkeletonDashboard";
+import PageLoader from "./components/PageLoader";
 import AiCopilotDrawer from "./components/AiCopilotDrawer";
 import {
   AnimatedCheckmark,
@@ -52,6 +53,8 @@ import { buildOptimisticCsvPreview } from "./utils/fastClientCsvParser";
 function AppShell() {
   const [activeTab, setActiveTab] = useState("dashboard");
   const [loading, setLoading] = useState(true);
+  const [initialLoading, setInitialLoading] = useState(true);
+  const [showPageLoader, setShowPageLoader] = useState(true);
   const [uploading, setUploading] = useState(false);
   const [showUploadPanel, setShowUploadPanel] = useState(false);
   const [showAddStoreModal, setShowAddStoreModal] = useState(false);
@@ -149,7 +152,10 @@ function AppShell() {
           );
         }
       } finally {
-        if (mounted) setLoading(false);
+        if (mounted) {
+          setLoading(false);
+          setInitialLoading(false);
+        }
       }
     })();
     return () => {
@@ -641,6 +647,13 @@ function AppShell() {
 
   return (
     <div className="min-h-screen overflow-x-hidden bg-[#F8FAFC] text-[#0F172A] transition-colors duration-200 dark:bg-[#090D16] dark:text-[#F8FAFC]">
+      {showPageLoader && (
+        <PageLoader
+          isLoading={initialLoading}
+          onComplete={() => setShowPageLoader(false)}
+          title="UpStock AI"
+        />
+      )}
       <Navbar
         activeTab={activeTab}
         setActiveTab={setActiveTab}

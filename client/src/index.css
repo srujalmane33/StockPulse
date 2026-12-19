@@ -87,3 +87,46 @@ input[type="range"] {
 .dark input[type="range"] {
   accent-color: #2dd4bf;
 }
+
+/* Loader progress sheen and subtle blueprint scan */
+@keyframes loaderSheen {
+  0% {
+    transform: translateX(-100%);
+  }
+  100% {
+    transform: translateX(220%);
+  }
+}
+
+.animate-loader-sheen {
+  animation: loaderSheen 1.6s cubic-bezier(0.22, 1, 0.36, 1) infinite;
+}
+
+@keyframes gridScan {
+  0% {
+    transform: translateY(-10vh);
+    opacity: 0;
+  }
+  20% {
+    opacity: 0.7;
+  }
+  80% {
+    opacity: 0.7;
+  }
+  100% {
+    transform: translateY(110vh);
+    transform: translateY(110dvh);
+    opacity: 0;
+  }
+}
+
+.animate-grid-scan {
+  animation: gridScan 4.2s ease-in-out infinite;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .animate-loader-sheen,
+  .animate-grid-scan {
+    animation: none;
+  }
+}
