@@ -25,6 +25,7 @@ export default function StoreSwitcherBar({
   onLoadNetworkDemo,
   onDeleteStore,
   loadingNetwork,
+  loadingData = false,
 }) {
   const activeStore = stores.find((s) => s.store_id === activeStoreId);
 
@@ -35,6 +36,14 @@ export default function StoreSwitcherBar({
     <FadeDownBlock className="mb-5 flex flex-col gap-3 border-b border-[#E2E8F0] pb-4 dark:border-[#1E293B] lg:flex-row lg:items-center lg:justify-between">
       {/* Left: Pill-Shaped Filter Dropdowns (scrollable on phones) */}
       <div className="no-scrollbar -mx-4 flex items-center gap-2 overflow-x-auto px-4 pb-0.5 sm:mx-0 sm:flex-wrap sm:gap-2.5 sm:px-0 sm:pb-0">
+        {loadingData ? (
+          <>
+            <div className="h-[38px] w-36 shrink-0 rounded-full animate-shimmer sm:h-[34px] sm:w-40" />
+            <div className="h-[38px] w-32 shrink-0 rounded-full animate-shimmer sm:h-[34px] sm:w-36" />
+            <div className="h-[38px] w-28 shrink-0 rounded-full animate-shimmer sm:h-[34px] sm:w-32" />
+          </>
+        ) : (
+          <>
         <div className="relative inline-flex shrink-0 items-center">
           {activeStoreId === "ALL" ? (
             <Globe className="pointer-events-none absolute left-3 h-3.5 w-3.5 text-[#0D9488] dark:text-teal-400" />
@@ -104,6 +113,8 @@ export default function StoreSwitcherBar({
             <Trash2 className="h-3 w-3" />
             <span className="hidden sm:inline">Remove</span>
           </TactileButton>
+        )}
+          </>
         )}
       </div>
 

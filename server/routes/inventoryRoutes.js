@@ -454,25 +454,35 @@ function computeDatasetBatchId(products = []) {
 
 async function bulkPersistSlices(slices = []) {
   if (!slices.length) return;
-  const storeIds = slices.map((s) => s.storeId);
-  const allDocs = [];
   const seenKeys = new Set();
+  const productOps = [];
+  const keepIdsByStore = new Map();
   const intelOps = [];
 
   for (const slice of slices) {
     const batchId = computeDatasetBatchId(slice.products || []);
     const tagged = [];
+    const keepIds = keepIdsByStore.get(slice.storeId) || new Set();
     for (const p of slice.products || []) {
       const { _id, __v, ...rest } = p;
       const docKey = `${slice.storeId}::${rest.product_id}`;
       if (seenKeys.has(docKey)) continue;
       seenKeys.add(docKey);
-      tagged.push({
+      const doc = {
         ...rest,
         store_id: slice.storeId,
+      };
+      tagged.push(doc);
+      keepIds.add(rest.product_id);
+      productOps.push({
+        updateOne: {
+          filter: { store_id: slice.storeId, product_id: rest.product_id },
+          update: { $set: doc },
+          upsert: true,
+        },
       });
     }
-    allDocs.push(...tagged);
+    keepIdsByStore.set(slice.storeId, keepIds);
     intelOps.push({
       updateOne: {
         filter: { key: slice.storeId },
@@ -492,10 +502,37 @@ async function bulkPersistSlices(slices = []) {
     });
   }
 
-  await ProductForecast.deleteMany({ store_id: { $in: storeIds } });
+  // Delete only stale SKUs no longer present for each store (safe under concurrent saves)
+  const staleDeletes = [];
+  for (const [storeId, keepIds] of keepIdsByStore.entries()) {
+    const ids = Array.from(keepIds);
+    if (ids.length === 0) {
+      staleDeletes.push(ProductForecast.deleteMany({ store_id: storeId }));
+    } else {
+      staleDeletes.push(
+        ProductForecast.deleteMany({
+          store_id: storeId,
+          product_id: { $nin: ids },
+        })
+      );
+    }
+  }
+  await Promise.all(staleDeletes);
+
+  const runProductBulk = () =>
+    ProductForecast.bulkWrite(productOps, { ordered: false });
+
   const writes = [];
-  if (allDocs.length > 0) {
-    writes.push(ProductForecast.insertMany(allDocs, { ordered: false }));
+  if (productOps.length > 0) {
+    writes.push(
+      runProductBulk().catch(async (err) => {
+        if (err?.code === 11000) {
+          // Retry once if a concurrent upsert raced on { store_id, product_id }
+          return runProductBulk();
+        }
+        throw err;
+      })
+    );
   }
   if (intelOps.length > 0) {
     writes.push(StoreIntelligence.bulkWrite(intelOps, { ordered: false }));
@@ -650,7 +687,14 @@ async function runBackgroundMlJob(
       payload,
     });
   } catch (error) {
-    const msg = formatMlError(error);
+    const isMongoErr =
+      error?.code === 11000 ||
+      String(error?.name || "").includes("Mongo");
+    const msg = isMongoErr
+      ? error?.code === 11000
+        ? "Database duplicate key conflict while saving forecasts. Please retry the upload."
+        : `Database error while saving forecasts: ${error?.message || "unknown error"}`
+      : formatMlError(error);
     console.error(`Background ML job ${jobId} failed:`, msg);
     setJobState(jobId, {
       status: "failed",

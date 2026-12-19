@@ -136,6 +136,24 @@ export default function SkeletonDashboard({ isProcessing = false }) {
         </div>
       </div>
 
+      <div className="grid grid-cols-1 gap-6 lg:grid-cols-2">
+        {[1, 2].map((chart) => (
+          <div
+            key={chart}
+            className="rounded-xl border border-[#E2E8F0] bg-white p-5 dark:border-[#1E293B] dark:bg-[#0F172A]"
+          >
+            <div className="mb-4 flex items-center justify-between gap-3">
+              <div className="space-y-2">
+                <div className="h-4 w-40 rounded animate-shimmer" />
+                <div className="h-3 w-52 rounded animate-shimmer" />
+              </div>
+              <div className="h-6 w-20 rounded-full animate-shimmer" />
+            </div>
+            <div className="h-56 w-full rounded-xl animate-shimmer" />
+          </div>
+        ))}
+      </div>
+
       <div className="rounded-xl border border-[#E2E8F0] bg-white p-5 dark:border-[#1E293B] dark:bg-[#0F172A]">
         <div className="mb-4 flex items-center justify-between">
           <div className="h-4 w-40 rounded animate-shimmer" />

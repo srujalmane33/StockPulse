@@ -486,20 +486,22 @@ function AppShell() {
   };
 
   const handleLoadSample = async () => {
+    const wasUploadOpen = showUploadPanel;
     setUploading(true);
+    setShowUploadPanel(false);
     setCategoryFilter("ALL");
     setRegionFilter("ALL");
     try {
       const useNetwork = products.length === 0 || activeStoreId === "ALL";
       const data = await loadSampleDataset(activeStoreId, useNetwork);
       syncInventoryState(data);
-      setShowUploadPanel(false);
       setPosAlerts([]);
       showToast(
         "success",
         data.message || "Sample dataset loaded & forecasted."
       );
     } catch (err) {
+      if (wasUploadOpen) setShowUploadPanel(true);
       showToast(
         "error",
         err?.response?.data?.error || "Failed to load sample dataset."
@@ -510,19 +512,21 @@ function AppShell() {
   };
 
   const handleLoadNetworkDemo = async () => {
+    const wasUploadOpen = showUploadPanel;
     setUploading(true);
+    setShowUploadPanel(false);
     setCategoryFilter("ALL");
     setRegionFilter("ALL");
     try {
       const data = await loadSampleDataset("ALL", true);
       syncInventoryState(data);
-      setShowUploadPanel(false);
       setPosAlerts([]);
       showToast(
         "success",
         data.message || "Loaded 3-Store Demo Network with ML forecasts."
       );
     } catch (err) {
+      if (wasUploadOpen) setShowUploadPanel(true);
       showToast(
         "error",
         err?.response?.data?.error || "Failed to load 3-store demo network."
@@ -664,6 +668,7 @@ function AppShell() {
         onLoadSample={handleLoadSample}
         onOpenCopilot={() => setCopilotOpen(true)}
         loadingSample={uploading}
+        isRefreshing={loading || uploading}
       />
 
       {/* Animated Toast Notification with SVG Checkmark Draw */}
@@ -739,6 +744,7 @@ function AppShell() {
             onLoadNetworkDemo={handleLoadNetworkDemo}
             onDeleteStore={handleDeleteStore}
             loadingNetwork={uploading}
+            loadingData={loading || uploading}
           />
         )}
 
@@ -754,7 +760,7 @@ function AppShell() {
         />
 
         <AnimatePresence mode="wait">
-          {loading || (uploading && !hasData) ? (
+          {loading || uploading ? (
             <motion.div
               key="skeleton"
               initial={{ opacity: 0 }}

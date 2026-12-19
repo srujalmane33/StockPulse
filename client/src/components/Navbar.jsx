@@ -41,6 +41,7 @@ export default function Navbar({
   onLoadSample,
   onOpenCopilot,
   loadingSample,
+  isRefreshing = false,
 }) {
   const { isDark, toggleTheme } = useTheme();
 
@@ -73,10 +74,16 @@ export default function Navbar({
             {/* Mobile-only SKU pill + Theme Toggle on top row */}
             <div className="flex shrink-0 items-center gap-2 sm:hidden">
               <span className="rounded-lg border border-[#E2E8F0] bg-white/80 px-2 py-1 text-[11px] font-medium tabular-nums text-[#475569] dark:border-[#1E293B] dark:bg-[#0F172A] dark:text-slate-300">
-                <strong className="text-[#0F172A] dark:text-white">
-                  {formatNumber(totalProducts)}
-                </strong>{" "}
-                SKUs
+                {isRefreshing ? (
+                  <span className="inline-block h-3 w-12 rounded align-middle animate-shimmer" />
+                ) : (
+                  <>
+                    <strong className="text-[#0F172A] dark:text-white">
+                      {formatNumber(totalProducts)}
+                    </strong>{" "}
+                    SKUs
+                  </>
+                )}
               </span>
               <TactileButton
                 onClick={toggleTheme}
@@ -116,15 +123,25 @@ export default function Navbar({
           {/* Right (Desktop) / Compact 2x2 Grid (Mobile): Actions */}
           <div className="grid grid-cols-2 gap-2 sm:flex sm:flex-wrap sm:items-center sm:gap-2">
             <div className="mr-1 hidden items-center gap-2 border-r border-[#E2E8F0] pr-3 text-xs text-[#64748B] dark:border-[#1E293B] dark:text-slate-400 md:flex">
-              <span className="tabular-nums font-semibold text-[#0F172A] dark:text-white">
-                {formatNumber(totalProducts)}
-              </span>
-              <span>SKUs</span>
-              <span className="text-slate-300 dark:text-slate-700">·</span>
-              <span className="tabular-nums font-semibold text-[#0F172A] dark:text-white">
-                {storeCount}
-              </span>
-              <span>{storeCount === 1 ? "Store" : "Stores"}</span>
+              {isRefreshing ? (
+                <>
+                  <span className="h-3.5 w-14 rounded animate-shimmer" />
+                  <span className="text-slate-300 dark:text-slate-700">·</span>
+                  <span className="h-3.5 w-14 rounded animate-shimmer" />
+                </>
+              ) : (
+                <>
+                  <span className="tabular-nums font-semibold text-[#0F172A] dark:text-white">
+                    {formatNumber(totalProducts)}
+                  </span>
+                  <span>SKUs</span>
+                  <span className="text-slate-300 dark:text-slate-700">·</span>
+                  <span className="tabular-nums font-semibold text-[#0F172A] dark:text-white">
+                    {storeCount}
+                  </span>
+                  <span>{storeCount === 1 ? "Store" : "Stores"}</span>
+                </>
+              )}
             </div>
 
             <TactileButton
@@ -229,12 +246,17 @@ export default function Navbar({
                   }`}
                 />
                 <span>{tab.label}</span>
-                {tab.id === "dashboard" && criticalCount > 0 && (
-                  <span className="inline-flex items-center gap-1.5 rounded-full bg-rose-50 px-2 py-0.5 text-[10px] font-bold tabular-nums text-[#E11D48] ring-1 ring-rose-200 dark:bg-rose-500/15 dark:text-rose-400 dark:ring-rose-500/30">
-                    <LowStockPulseDot />
-                    {criticalCount}
-                  </span>
-                )}
+                {tab.id === "dashboard" &&
+                  (isRefreshing ? (
+                    <span className="h-4 w-7 rounded-full animate-shimmer" />
+                  ) : (
+                    criticalCount > 0 && (
+                      <span className="inline-flex items-center gap-1.5 rounded-full bg-rose-50 px-2 py-0.5 text-[10px] font-bold tabular-nums text-[#E11D48] ring-1 ring-rose-200 dark:bg-rose-500/15 dark:text-rose-400 dark:ring-rose-500/30">
+                        <LowStockPulseDot />
+                        {criticalCount}
+                      </span>
+                    )
+                  ))}
                 {isActive && (
                   <motion.span
                     layoutId="activeTabIndicator"
