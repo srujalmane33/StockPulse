@@ -1,0 +1,71 @@
+date,product_id,product_name,units_sold,price,current_stock
+2026-12-06,GRO-101,Whole Milk 1L,34,3.49,75
+2026-12-06,GRO-102,Sourdough Bread Loaf,22,5.49,48
+2026-12-06,GRO-103,Greek Yogurt 500g,16,4.99,120
+2026-12-06,GRO-104,Extra Virgin Olive Oil 750ml,9,13.99,180
+2026-12-06,GRO-105,Truffle Pasta Sauce 400g,2,11.49,210
+2026-12-07,GRO-101,Whole Milk 1L,28,3.49,75
+2026-12-07,GRO-102,Sourdough Bread Loaf,18,5.49,48
+2026-12-07,GRO-103,Greek Yogurt 500g,14,4.99,120
+2026-12-07,GRO-104,Extra Virgin Olive Oil 750ml,8,13.99,180
+2026-12-07,GRO-105,Truffle Pasta Sauce 400g,1,11.49,210
+2026-12-08,GRO-101,Whole Milk 1L,29,3.49,75
+2026-12-08,GRO-102,Sourdough Bread Loaf,19,5.49,48
+2026-12-08,GRO-103,Greek Yogurt 500g,15,4.99,120
+2026-12-08,GRO-104,Extra Virgin Olive Oil 750ml,7,13.99,180
+2026-12-08,GRO-105,Truffle Pasta Sauce 400g,2,11.49,210
+2026-12-09,GRO-101,Whole Milk 1L,31,3.49,75
+2026-12-09,GRO-102,Sourdough Bread Loaf,20,5.49,48
+2026-12-09,GRO-103,Greek Yogurt 500g,13,4.99,120
+2026-12-09,GRO-104,Extra Virgin Olive Oil 750ml,9,13.99,180
+2026-12-09,GRO-105,Truffle Pasta Sauce 400g,2,11.49,210
+2026-12-10,GRO-101,Whole Milk 1L,30,3.49,75
+2026-12-10,GRO-102,Sourdough Bread Loaf,21,5.49,48
+2026-12-10,GRO-103,Greek Yogurt 500g,16,4.99,120
+2026-12-10,GRO-104,Extra Virgin Olive Oil 750ml,8,13.99,180
+2026-12-10,GRO-105,Truffle Pasta Sauce 400g,3,11.49,210
+2026-12-11,GRO-101,Whole Milk 1L,33,3.49,75
+2026-12-11,GRO-102,Sourdough Bread Loaf,23,5.49,48
+2026-12-11,GRO-103,Greek Yogurt 500g,17,4.99,120
+2026-12-11,GRO-104,Extra Virgin Olive Oil 750ml,10,13.99,180
+2026-12-11,GRO-105,Truffle Pasta Sauce 400g,2,11.49,210
+2026-12-12,GRO-101,Whole Milk 1L,42,3.49,75
+2026-12-12,GRO-102,Sourdough Bread Loaf,28,5.49,48
+2026-12-12,GRO-103,Greek Yogurt 500g,19,4.99,120
+2026-12-12,GRO-104,Extra Virgin Olive Oil 750ml,11,13.99,180
+2026-12-12,GRO-105,Truffle Pasta Sauce 400g,3,11.49,210
+2026-12-13,GRO-101,Whole Milk 1L,40,3.49,75
+2026-12-13,GRO-102,Sourdough Bread Loaf,27,5.49,48
+2026-12-13,GRO-103,Greek Yogurt 500g,18,4.99,120
+2026-12-13,GRO-104,Extra Virgin Olive Oil 750ml,10,13.99,180
+2026-12-13,GRO-105,Truffle Pasta Sauce 400g,2,11.49,210
+2026-12-14,GRO-101,Whole Milk 1L,32,3.49,75
+2026-12-14,GRO-102,Sourdough Bread Loaf,19,5.49,48
+2026-12-14,GRO-103,Greek Yogurt 500g,14,4.99,120
+2026-12-14,GRO-104,Extra Virgin Olive Oil 750ml,8,13.99,180
+2026-12-14,GRO-105,Truffle Pasta Sauce 400g,1,11.49,210
+2026-12-15,GRO-101,Whole Milk 1L,55,3.49,75
+2026-12-15,GRO-102,Sourdough Bread Loaf,22,5.49,48
+2026-12-15,GRO-103,Greek Yogurt 500g,15,4.99,120
+2026-12-15,GRO-104,Extra Virgin Olive Oil 750ml,9,13.99,180
+2026-12-15,GRO-105,Truffle Pasta Sauce 400g,2,11.49,210
+2026-12-16,GRO-101,Whole Milk 1L,31,3.49,75
+2026-12-16,GRO-102,Sourdough Bread Loaf,20,5.49,48
+2026-12-16,GRO-103,Greek Yogurt 500g,16,4.99,120
+2026-12-16,GRO-104,Extra Virgin Olive Oil 750ml,8,13.99,180
+2026-12-16,GRO-105,Truffle Pasta Sauce 400g,2,11.49,210
+2026-12-17,GRO-101,Whole Milk 1L,33,3.49,75
+2026-12-17,GRO-102,Sourdough Bread Loaf,21,5.49,48
+2026-12-17,GRO-103,Greek Yogurt 500g,15,4.99,120
+2026-12-17,GRO-104,Extra Virgin Olive Oil 750ml,9,13.99,180
+2026-12-17,GRO-105,Truffle Pasta Sauce 400g,3,11.49,210
+2026-12-18,GRO-101,Whole Milk 1L,36,3.49,75
+2026-12-18,GRO-102,Sourdough Bread Loaf,24,5.49,48
+2026-12-18,GRO-103,Greek Yogurt 500g,17,4.99,120
+2026-12-18,GRO-104,Extra Virgin Olive Oil 750ml,10,13.99,180
+2026-12-18,GRO-105,Truffle Pasta Sauce 400g,2,11.49,210
+2026-12-19,GRO-101,Whole Milk 1L,44,3.49,75
+2026-12-19,GRO-102,Sourdough Bread Loaf,30,5.49,48
+2026-12-19,GRO-103,Greek Yogurt 500g,20,4.99,120
+2026-12-19,GRO-104,Extra Virgin Olive Oil 750ml,12,13.99,180
+2026-12-19,GRO-105,Truffle Pasta Sauce 400g,3,11.49,210
