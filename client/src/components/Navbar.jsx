@@ -62,7 +62,7 @@ export default function Navbar({
               </p>
               <div className="mt-1 flex items-baseline gap-3">
                 <h1 className="text-xl font-bold tracking-tight text-[#0F172A] dark:text-white sm:text-2xl">
-                  StockPulse AI
+                UpStock AI
                 </h1>
                 <span className="hidden text-xs font-medium text-[#64748B] dark:text-slate-400 sm:inline">
                   Demand Forecasting &amp; Multi-Store Control
